@@ -78,6 +78,8 @@ button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
     <button class="sec" id="bZip">ZIP</button>
   </div>
   <div class="chk"><input type="checkbox" id="unzip" checked><span>I-extract ang ZIP bago i-upload</span></div>
+  <div class="chk"><input type="checkbox" id="crlf" checked><span>Gawing LF ang line endings ng text files (tulad ng Git sa Windows)</span></div>
+  <div class="chk"><input type="checkbox" id="mirror"><span>Burahin sa repo ang files na wala sa napili (sync)</span></div>
   <div id="list">Wala pang napiling file.</div>
   <button class="clr" id="clr" hidden>Alisin lahat ng napili</button>
   <label>Commit message</label>
@@ -145,21 +147,78 @@ $('bFolder').onclick=()=>$('folder').click();
 $('bZip').onclick=()=>$('zip').click();
 
 function addItem(path,data){const i=queue.findIndex(q=>q.path===path);if(i>=0)queue[i]={path,data};else queue.push({path,data})}
-async function addFiles(fl,useRel){
-  for(const f of fl){
-    const p=(useRel&&f.webkitRelativePath)?f.webkitRelativePath:f.name;
-    if(useRel&&!f.webkitRelativePath&&!window._warned){window._warned=1;log('⚠ Hindi suportado ng phone browser ang folder picker. Flat ang upload. Gamitin ang ZIP para may folder structure.','er')}
-    addItem(p,await f.arrayBuffer());
+function gi2re(pat){
+  let neg=false,p=pat;
+  if(p.startsWith('\\#')||p.startsWith('\\!'))p=p.slice(1);else if(p.startsWith('!')){neg=true;p=p.slice(1)}
+  let dirOnly=false;if(p.endsWith('/')){dirOnly=true;p=p.slice(0,-1)}
+  const anchored=p.includes('/');if(p.startsWith('/'))p=p.slice(1);
+  let re='';
+  for(let i=0;i<p.length;i++){
+    const c=p[i];
+    if(c==='*'){if(p[i+1]==='*'){if(p[i+2]==='/'){re+='(?:.*/)?';i+=2}else{re+='.*';i+=1}}else re+='[^/]*'}
+    else if(c==='?')re+='[^/]';
+    else if(c==='['){const k=p.indexOf(']',i+1);if(k>0){re+=p.slice(i,k+1).replace('[!','[^');i=k}else re+='\\['}
+    else re+=c.replace(/[.+^${}()|\\]/g,'\\$&');
   }
+  return {neg,dirOnly,anchored,re:new RegExp('^'+re+'$')};
+}
+function makeIgnore(files){
+  const rb={};
+  for(const f of files){
+    if(f.path==='.gitignore'||f.path.endsWith('/.gitignore')){
+      const base=f.path.slice(0,-10).replace(/\/$/,'');
+      const txt=new TextDecoder().decode(f.data).replace(/^\uFEFF/,'');
+      rb[base]=txt.split(/\r?\n/).map(l=>l.replace(/\s+$/,'')).filter(l=>l&&!l.startsWith('#')).map(gi2re);
+    }
+  }
+  const bases=Object.keys(rb).sort((x,y)=>x.length-y.length),memo={};
+  function ign(prefix,isDir){
+    const key=prefix+(isDir?'/':'');
+    if(key in memo)return memo[key];
+    let r=false;
+    for(const b of bases){
+      if(b&&!prefix.startsWith(b+'/'))continue;
+      const rel=b?prefix.slice(b.length+1):prefix,name=rel.slice(rel.lastIndexOf('/')+1);
+      for(const q of rb[b]){if(q.dirOnly&&!isDir)continue;if(q.re.test(q.anchored?rel:name))r=!q.neg}
+    }
+    return memo[key]=r;
+  }
+  return path=>{const c=path.split('/');for(let i=1;i<=c.length;i++){if(ign(c.slice(0,i).join('/'),i<c.length))return true}return false};
+}
+function addBatch(items,filter){
+  let skipped=0,ign=0;
+  if(filter){
+    items=items.filter(it=>{if(/(^|\/)\.git\//.test(it.path)){skipped++;return false}return true});
+    const isIg=makeIgnore(items);
+    items=items.filter(it=>{if(isIg(it.path)){ign++;return false}return true});
+  }
+  for(const it of items)addItem(it.path,it.data);
+  if(skipped)log(`Nilaktawan ang .git folder (${skipped} file), tulad ng Git.`);
+  if(ign)log(`Nilaktawan ang ${ign} file(s) na nasa .gitignore.`);
   render();
+}
+async function addFiles(fl,useRel){
+  const batch=[];
+  for(const f of fl){
+    let p=f.name;
+    if(useRel&&f.webkitRelativePath){
+      const parts=f.webkitRelativePath.split('/');
+      if(!window._rootLogged){window._rootLogged=1;log(`Ang laman ng folder na "${parts[0]}" ay mapupunta sa root ng repo (tulad ng Git).`)}
+      p=parts.length>1?parts.slice(1).join('/'):f.name;
+    }
+    if(useRel&&!f.webkitRelativePath&&!window._warned){window._warned=1;log('⚠ Hindi suportado ng phone browser ang folder picker. Flat ang upload. Gamitin ang ZIP para may folder structure.','er')}
+    batch.push({path:p,data:await f.arrayBuffer()});
+  }
+  addBatch(batch,useRel);
 }
 async function addZip(f){
   const z=await JSZip.loadAsync(await f.arrayBuffer());
+  const batch=[];
   for(const [name,entry] of Object.entries(z.files)){
     if(entry.dir||name.startsWith('__MACOSX')||name.endsWith('.DS_Store'))continue;
-    addItem(name,await entry.async('arraybuffer'));
+    batch.push({path:name,data:await entry.async('arraybuffer')});
   }
-  render();
+  addBatch(batch,true);
 }
 const safe=fn=>async e=>{try{await fn(e)}catch(err){log('✖ Error: '+(err&&err.message||err),'er')}};
 $('files').onchange=safe(async e=>{await addFiles(e.target.files,false);log('Napili: '+e.target.files.length+' file(s)')});
@@ -189,6 +248,87 @@ function b64(buf){
 }
 const enc=p=>p.split('/').map(encodeURIComponent).join('/');
 
+// ---- Git-style push: isang commit, skip ang walang pagbabago ----
+const te=new TextEncoder();
+async function blobSha(buf){
+  if(!(window.crypto&&crypto.subtle))return null;
+  const h=te.encode('blob '+buf.byteLength+'\0'),u=new Uint8Array(h.length+buf.byteLength);
+  u.set(h,0);u.set(new Uint8Array(buf),h.length);
+  return [...new Uint8Array(await crypto.subtle.digest('SHA-1',u))].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+function toLF(buf){
+  const u=new Uint8Array(buf),n=Math.min(u.length,8000);
+  for(let i=0;i<n;i++)if(u[i]===0)return buf;
+  const out=new Uint8Array(u.length);let j=0,crlf=false;
+  for(let i=0;i<u.length;i++){
+    if(u[i]===13){if(u[i+1]===10){crlf=true;continue}return buf}
+    out[j++]=u[i];
+  }
+  return crlf?out.slice(0,j).buffer:buf;
+}
+async function gh(H,method,path,body){
+  for(let t=0;;t++){
+    const r=await fetch('https://api.github.com/repos/'+path,{method,headers:body?{...H,'Content-Type':'application/json'}:H,body:body?JSON.stringify(body):undefined,cache:'no-store'});
+    if(r.ok)return r.json();
+    const j=await r.json().catch(()=>({}));
+    if(t<3&&(r.status>=500||r.status===429||(r.status===403&&/rate limit|abuse|secondary/i.test(j.message||'')))){await new Promise(res=>setTimeout(res,1000*(t+1)));continue}
+    const e=new Error(`${r.status} ${j.message||''}`);e.status=r.status;throw e;
+  }
+}
+async function gitPush({repo,branch,dir,msg,H}){
+  const prefix=dir?dir+'/':'',lf=$('crlf').checked,mirror=$('mirror').checked,ref=`${repo}/git/ref/heads/${enc(branch)}`;
+  let head;
+  try{head=await gh(H,'GET',ref)}
+  catch(e){
+    if(e.status===409){const x=new Error('empty');x.fallback=1;throw x}
+    if(e.status===404)throw new Error(`Walang branch na "${branch}" sa ${repo} (o walang access ang token). Gumawa muna ng branch sa GitHub.`);
+    throw e;
+  }
+  let parent=head.object.sha;
+  let base=(await gh(H,'GET',`${repo}/git/commits/${parent}`)).tree.sha;
+  const rt=await gh(H,'GET',`${repo}/git/trees/${base}?recursive=1`);
+  const remote={};for(const t of rt.tree)if(t.type==='blob')remote[t.path]={sha:t.sha,mode:t.mode};
+  const canCmp=!rt.truncated;
+  if(!canCmp)log('⚠ Napakalaki ng repo, hindi kumpleto ang listahan. Ia-upload lahat at hindi gagana ang pagbura.','er');
+  const entries=[];let same=0;
+  for(const q of queue){
+    const path=prefix+q.path.replace(/^\/+/,'');
+    const data=lf?toLF(q.data):q.data,sha=await blobSha(data),r=canCmp?remote[path]:null;
+    if(r&&sha&&r.sha===sha){same++;continue}
+    entries.push({path,data,mode:(r&&r.mode)||'100644',isNew:!r});
+  }
+  const dels=[];
+  if(mirror&&canCmp){
+    const keep=new Set(queue.map(q=>prefix+q.path.replace(/^\/+/,'')));
+    for(const p in remote)if((!prefix||p.startsWith(prefix))&&!keep.has(p))dels.push(p);
+    if(dels.length&&!confirm(`Buburahin sa repo ang ${dels.length} file(s) na wala sa napili.\n\n${dels.slice(0,8).join('\n')}${dels.length>8?'\n...':''}\n\nTuloy?`))throw new Error('Kinansela ang upload.');
+  }
+  if(!entries.length&&!dels.length){log(`Walang pagbabago (${same} file(s) na pareho na sa repo). Walang commit.`,'ok');return true}
+  $('prog').max=entries.length+1;$('prog').value=0;
+  let idx=0;
+  const worker=async()=>{while(idx<entries.length){const e=entries[idx++];e.blob=(await gh(H,'POST',`${repo}/git/blobs`,{content:b64(e.data),encoding:'base64'})).sha;$('prog').value++;log((e.isNew?'+ ':'~ ')+e.path,'ok')}};
+  const rs=await Promise.allSettled([worker(),worker(),worker()]);
+  const bad=rs.find(x=>x.status==='rejected');if(bad)throw bad.reason;
+  for(const p of dels)log('- '+p,'ok');
+  const tree=entries.map(e=>({path:e.path,mode:e.mode,type:'blob',sha:e.blob})).concat(dels.map(p=>({path:p,mode:remote[p].mode,type:'blob',sha:null})));
+  for(let a=0;;a++){
+    const nt=await gh(H,'POST',`${repo}/git/trees`,{base_tree:base,tree});
+    if(nt.sha===base){log('Walang net na pagbabago. Walang commit.','ok');return true}
+    const c=await gh(H,'POST',`${repo}/git/commits`,{message:msg,tree:nt.sha,parents:[parent]});
+    try{
+      await gh(H,'PATCH',ref,{sha:c.sha,force:false});
+      $('prog').value=$('prog').max;
+      const nNew=entries.filter(e=>e.isNew).length;
+      log(`✔ Commit ${c.sha.slice(0,7)}: ${nNew} bago, ${entries.length-nNew} binago, ${dels.length} binura, ${same} walang pagbabago.`,'ok');
+      log(`https://github.com/${repo}/commit/${c.sha}`);
+      return true;
+    }catch(e){
+      if(e.status===422&&a<2){parent=(await gh(H,'GET',ref)).object.sha;base=(await gh(H,'GET',`${repo}/git/commits/${parent}`)).tree.sha;continue}
+      throw e;
+    }
+  }
+}
+
 $('go').onclick=async()=>{
   const token=$('token').value.replace(/[^\x21-\x7E]/g,''),repo=$('repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,'').split('/').slice(0,2).join('/'),
         branch0=$('branch').value.trim(),msg=$('msg').value.trim()||'Upload files';
@@ -209,6 +349,15 @@ $('go').onclick=async()=>{
     }catch(e){log('✖ Hindi makuha ang default branch — '+e.message,'er');return}
   }
   $('go').disabled=true;$('prog').hidden=false;$('prog').max=queue.length;$('prog').value=0;
+  try{
+    if(await gitPush({repo,branch,dir,msg,H})){
+      log(`https://github.com/${repo}/tree/${branch}`);if($('remember').checked)autoExport();
+      queue=[];render();return;
+    }
+  }catch(e){
+    if(e.fallback){log('Bagong repo na wala pang commit. File-by-file muna ang unang upload.')}
+    else{log('✖ '+e.message,'er');$('go').disabled=!queue.length;return}
+  }
   let ok=0,fail=0;
   for(const q of queue){
     const path=(dir?dir+'/':'')+q.path.replace(/^\/+/,'');

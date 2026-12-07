@@ -64,3 +64,14 @@ O i-type sa Chrome: github.com/settings/personal-access-tokens/new
 
 Huwag i-share ang token. Kung nakita ng iba, i-delete sa GitHub at gumawa ng bago.
 Kahit public ang repo, kailangan pa rin ng token para mag-push.
+
+## Paano mag-push (parang Git Bash)
+- **Isang commit lang** ang lahat ng files (hindi na isang commit kada file). Ang Commit message mo ang gagamitin.
+- **Skip ang walang pagbabago:** kung pareho na ang file sa repo, hindi ito isasama. Kung wala talagang nagbago, walang commit (parang "nothing to commit").
+- **Folder:** ang laman ng pinili mong folder ang mapupunta sa root ng repo (hindi kasama ang pangalan ng folder), tulad ng pag-`git push` mula sa loob ng project folder.
+- **.git at .gitignore:** hindi ina-upload ang `.git/` folder, at sinusunod ang `.gitignore` (kasama ang nasa subfolders) para sa Folder at ZIP.
+- **Line endings:** naka-check ang "Gawing LF..." para hindi lahat ng text file ay lumabas na "binago" dahil sa CRLF ng Windows (tulad ng default ng Git sa Windows). Hindi ginagalaw ang binary files.
+- **Pagbura (sync):** naka-uncheck bilang default. Kapag naka-check, buburahin sa repo (sa loob ng "Folder sa repo" kung meron) ang mga file na wala sa napili, pagkatapos mong kumpirmahin sa popup. Kapag naka-uncheck, walang buburahin.
+- **Files na pinili isa-isa:** hindi sinasala ng .gitignore (ikaw ang pumili), pero pareho pa rin ang isang commit at ang skip ng walang pagbabago.
+- **Bagong repo na wala pang commit:** file-by-file muna ang unang upload, tapos Git-style na sa susunod.
+- Kailangang existing na ang branch. Hindi gumagawa ng bagong branch ang app.
