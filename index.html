@@ -216,7 +216,9 @@ async function addZip(f){
   const batch=[];
   for(const [name,entry] of Object.entries(z.files)){
     if(entry.dir||name.startsWith('__MACOSX')||name.endsWith('.DS_Store'))continue;
-    batch.push({path:name,data:await entry.async('arraybuffer')});
+    const clean=name.replace(/\\/g,'/').replace(/^\/+/,'');
+    if(!clean||clean.split('/').includes('..'))continue;
+    batch.push({path:clean,data:await entry.async('arraybuffer')});
   }
   const top=batch.length&&batch[0].path.includes('/')?batch[0].path.split('/')[0]:null;
   if(top&&batch.every(b=>b.path.startsWith(top+'/'))){
