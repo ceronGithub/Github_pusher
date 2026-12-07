@@ -75,3 +75,4 @@ Kahit public ang repo, kailangan pa rin ng token para mag-push.
 - **Files na pinili isa-isa:** hindi sinasala ng .gitignore (ikaw ang pumili), pero pareho pa rin ang isang commit at ang skip ng walang pagbabago.
 - **Bagong repo na wala pang commit:** file-by-file muna ang unang upload, tapos Git-style na sa susunod.
 - Kailangang existing na ang branch. Hindi gumagawa ng bagong branch ang app.
+- **ZIP:** kapag iisang folder lang ang pinakalabas sa loob ng ZIP (hal. ZIP na ginawa mula sa mismong folder, o "Download ZIP" ng GitHub), ang laman nito ang mapupunta sa root ng repo. Kapag may files na nasa labas ng folder o higit sa isang folder, hindi ito ginagalaw.

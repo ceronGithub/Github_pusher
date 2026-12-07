@@ -218,6 +218,11 @@ async function addZip(f){
     if(entry.dir||name.startsWith('__MACOSX')||name.endsWith('.DS_Store'))continue;
     batch.push({path:name,data:await entry.async('arraybuffer')});
   }
+  const top=batch.length&&batch[0].path.includes('/')?batch[0].path.split('/')[0]:null;
+  if(top&&batch.every(b=>b.path.startsWith(top+'/'))){
+    for(const b of batch)b.path=b.path.slice(top.length+1);
+    log(`Ang laman ng folder na "${top}" sa loob ng ZIP ay mapupunta sa root ng repo (tulad ng Git).`);
+  }
   addBatch(batch,true);
 }
 const safe=fn=>async e=>{try{await fn(e)}catch(err){log('✖ Error: '+(err&&err.message||err),'er')}};
@@ -316,7 +321,7 @@ async function gitPush({repo,branch,dir,msg,H}){
     if(nt.sha===base){log('Walang net na pagbabago. Walang commit.','ok');return true}
     const c=await gh(H,'POST',`${repo}/git/commits`,{message:msg,tree:nt.sha,parents:[parent]});
     try{
-      await gh(H,'PATCH',ref,{sha:c.sha,force:false});
+      await gh(H,'PATCH',`${repo}/git/refs/heads/${enc(branch)}`,{sha:c.sha,force:false});
       $('prog').value=$('prog').max;
       const nNew=entries.filter(e=>e.isNew).length;
       log(`✔ Commit ${c.sha.slice(0,7)}: ${nNew} bago, ${entries.length-nNew} binago, ${dels.length} binura, ${same} walang pagbabago.`,'ok');
