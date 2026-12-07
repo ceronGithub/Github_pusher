@@ -76,3 +76,35 @@ Kahit public ang repo, kailangan pa rin ng token para mag-push.
 - **Bagong repo na wala pang commit:** file-by-file muna ang unang upload, tapos Git-style na sa susunod.
 - Kailangang existing na ang branch. Hindi gumagawa ng bagong branch ang app.
 - **ZIP:** kapag iisang folder lang ang pinakalabas sa loob ng ZIP (hal. ZIP na ginawa mula sa mismong folder, o "Download ZIP" ng GitHub), ang laman nito ang mapupunta sa root ng repo. Kapag may files na nasa labas ng folder o higit sa isang folder, hindi ito ginagalaw.
+
+## Paano gamitin ang Github_pusher.zip (ang app mismo)
+1. I-save ang zip sa computer o phone.
+2. **I-extract ito.** Sa Windows: right-click -> Extract All. Huwag buksan ang `index.html` habang nasa loob pa ng zip viewer. Sa Android: i-extract sa Files app.
+3. Buksan ang `index.html` sa **Chrome**.
+4. Kung may luma ka nang kopya, palitan lang ang `index.html` ng bago at i-refresh ang page gamit ang Ctrl+F5.
+5. Kung nawala ang settings, gamitin ang **Import settings** at piliin ang `gh-uploader-settings.txt` sa Downloads.
+
+Laman ng zip: `index.html` (ang app), `README.md`, `PRIVATE_REPO_GUIDE.md`, `manifest.json`, `icon.svg`, at ang `.git` folder (puwedeng balewalain).
+
+## Paano mag-upload gamit ang ZIP button
+1. **Gumawa ng ZIP ng project.** Puwedeng i-zip ang mismong folder o ang mga laman nito. Kung iisang folder lang ang pinakalabas sa loob ng zip, tinatanggal ito para ang laman ang mapunta sa root ng repo.
+2. **Ilagay ang settings:**
+   - Personal Access Token: classic token na may `repo` scope (dagdagan ng `workflow` kung may `.github/workflows/`).
+   - Repo: `owner/repo`.
+   - Branch: existing na branch. Blangko = default branch ng repo.
+   - Folder sa repo: blangko = root. Maglagay lang kung gusto sa subfolder (hal. `src`).
+3. **Piliin ang ZIP.** Siguraduhing naka-check ang "I-extract ang ZIP bago i-upload" *bago* piliin ang zip. Kapag naka-uncheck, ang `.zip` file mismo ang ia-upload bilang isang file. Pindutin ang **ZIP** button at piliin ang file. Sa log makikita kung may nilaktawan (`.git` o nasa `.gitignore`).
+4. **Suriin ang listahan.** Ang path na nakikita ay ang eksaktong path sa repo. Pindutin ang X para alisin ang ayaw isama, o "Alisin lahat ng napili" para magsimula ulit. Nag-iipon ang listahan kapag nagpili nang higit isang beses.
+5. **Mga option:**
+   - "Gawing LF ang line endings": iwang naka-check para hindi lahat ng text file ay lumabas na "binago" dahil sa CRLF ng Windows.
+   - "Burahin sa repo ang files na wala sa napili (sync)": iwang naka-uncheck maliban kung buong project ang ZIP. May popup na magpapakita ng buburahin bago mag-proceed.
+6. **I-upload.** Palitan ang Commit message kung gusto, tapos pindutin ang berdeng **Upload N file(s)**. Dito pa lang nagpu-push, hindi sa pagpili ng zip. Hintayin ang berdeng check sa log, hal. `Commit c385ead: 2 bago, 8 binago, 0 binura, 144 walang pagbabago`, kasama ang link sa commit at sa branch.
+7. **Susunod na push:** gumawa ng bagong ZIP at ulitin ang hakbang 3 hanggang 6. Ang mga nagbago lang ang isasama sa commit.
+
+### Mga paalala at problema
+- Walang laman ang listahan: walang laman ang zip, o lahat ay nasa `.gitignore`.
+- May extra na folder sa repo: may file sa labas ng pinakalabas na folder, o higit sa isang folder ang nasa root ng zip. I-zip ulit mula sa loob ng project.
+- Hindi suportado ang zip na may password. Iwasan din ang napakalaking zip (ilang daang MB) dahil binabasa ito sa memory ng browser. May limitasyon ang GitHub na 100 MB bawat file.
+- Mga error sa log: 401 (mali ang token), 403 (kulang ang permission, protektado ang branch, o kailangan ng `workflow` scope), 404 (mali ang repo o branch, o walang access), 422 (mali ang branch).
+- Hindi gumagawa ang app ng bagong branch. Gumawa muna sa GitHub kung wala pa.
+- Para sa private repo at repo ng ibang tao, tingnan ang `PRIVATE_REPO_GUIDE.md`.
