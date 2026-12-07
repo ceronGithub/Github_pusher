@@ -57,7 +57,7 @@ button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
   <label>Repo (owner/repo)</label>
   <input type="text" id="repo" placeholder="username/repository">
   <div class="row">
-    <div><label>Branch</label><input type="text" id="branch" value="main"></div>
+    <div><label>Branch</label><input type="text" id="branch" placeholder="blangko = default branch ng repo"></div>
     <div><label>Folder sa repo (optional)</label><input type="text" id="dir" placeholder="hal. src/"></div>
   </div>
   <div class="chk"><input type="checkbox" id="remember" checked><span>Tandaan ang token sa phone na ito</span></div>
@@ -191,7 +191,7 @@ const enc=p=>p.split('/').map(encodeURIComponent).join('/');
 
 $('go').onclick=async()=>{
   const token=$('token').value.replace(/[^\x21-\x7E]/g,''),repo=$('repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,'').split('/').slice(0,2).join('/'),
-        branch=$('branch').value.trim()||'main',msg=$('msg').value.trim()||'Upload files';
+        branch0=$('branch').value.trim(),msg=$('msg').value.trim()||'Upload files';
   let dir=$('dir').value.trim().replace(/^\/+|\/+$/g,'');
   if(!token||!repo.includes('/')){log('Ilagay ang token at repo (owner/repo).','er');return}
   try{
@@ -199,6 +199,15 @@ $('go').onclick=async()=>{
     else{for(const k of ['token','repo','branch','dir'])localStorage.removeItem('ghu_'+k)}
   }catch(e){}
   const H={Authorization:'Bearer '+token,Accept:'application/vnd.github+json'};
+  let branch=branch0;
+  if(!branch){
+    try{
+      const rr=await fetch(`https://api.github.com/repos/${repo}`,{headers:H,cache:'no-store'});
+      const rj=await rr.json().catch(()=>({}));
+      if(!rr.ok)throw new Error(`${rr.status} ${rj.message||''}`);
+      branch=rj.default_branch;log('Default branch ng repo: '+branch);
+    }catch(e){log('✖ Hindi makuha ang default branch — '+e.message,'er');return}
+  }
   $('go').disabled=true;$('prog').hidden=false;$('prog').max=queue.length;$('prog').value=0;
   let ok=0,fail=0;
   for(const q of queue){
