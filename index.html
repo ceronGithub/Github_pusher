@@ -190,7 +190,7 @@ function b64(buf){
 const enc=p=>p.split('/').map(encodeURIComponent).join('/');
 
 $('go').onclick=async()=>{
-  const token=$('token').value.trim(),repo=$('repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,''),
+  const token=$('token').value.replace(/[^\x21-\x7E]/g,''),repo=$('repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,'').split('/').slice(0,2).join('/'),
         branch=$('branch').value.trim()||'main',msg=$('msg').value.trim()||'Upload files';
   let dir=$('dir').value.trim().replace(/^\/+|\/+$/g,'');
   if(!token||!repo.includes('/')){log('Ilagay ang token at repo (owner/repo).','er');return}
@@ -206,13 +206,20 @@ $('go').onclick=async()=>{
     const url=`https://api.github.com/repos/${repo}/contents/${enc(path)}`;
     try{
       let sha;
-      const g=await fetch(url+'?ref='+encodeURIComponent(branch),{headers:H});
+      const g=await fetch(url+'?ref='+encodeURIComponent(branch),{headers:H,cache:'no-store'});
       if(g.ok){sha=(await g.json()).sha}
       else if(g.status===401){throw new Error('Mali ang token (401)')}
       else if(g.status===404){/* bagong file, ok lang */}
       const body={message:msg,content:b64(q.data),branch};
       if(sha)body.sha=sha;
-      const r=await fetch(url,{method:'PUT',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify(body)});
+      let r;
+      for(let t=0;t<3;t++){
+        r=await fetch(url,{method:'PUT',headers:{...H,'Content-Type':'application/json'},body:JSON.stringify(body)});
+        if(r.ok||(r.status!==409&&r.status!==422))break;
+        const g2=await fetch(url+'?ref='+encodeURIComponent(branch),{headers:H,cache:'no-store'});
+        if(g2.ok){const j2=await g2.json();if(j2&&j2.sha)body.sha=j2.sha}else if(g2.status===404){delete body.sha}
+        await new Promise(res=>setTimeout(res,600*(t+1)));
+      }
       if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(`${r.status} ${j.message||''}`)}
       ok++;log('✔ '+path,'ok');
     }catch(e){fail++;log('✖ '+path+' — '+e.message,'er')}
