@@ -249,24 +249,26 @@ async function addZip(f){
   addBatch(batch,true);
 }
 const safe=fn=>async e=>{try{await fn(e)}catch(err){log('✖ Error: '+(err&&err.message||err),'er')}};
-$('files').onchange=safe(async e=>{await addFiles(e.target.files,false);log('Napili: '+e.target.files.length+' file(s)')});
-$('folder').onchange=safe(async e=>{await addFiles(e.target.files,true);log('Napili: '+e.target.files.length+' file(s)')});
+$('files').onchange=safe(async e=>{curZip=null;await addFiles(e.target.files,false);log('Napili: '+e.target.files.length+' file(s)')});
+$('folder').onchange=safe(async e=>{curZip=null;await addFiles(e.target.files,true);log('Napili: '+e.target.files.length+' file(s)')});
 $('zip').onchange=safe(async e=>{
   const f=e.target.files[0];if(!f)return;
   if($('unzip').checked){
     if(typeof JSZip==='undefined')throw new Error('JSZip hindi na-load');
-    await addZip(f);log('Na-extract ang ZIP: '+queue.length+' file(s) sa listahan');
-  }else{await addFiles([f],false);log('Napili: '+f.name)}
+    const had=queue.length;await addZip(f);log('Na-extract ang ZIP: '+queue.length+' file(s) sa listahan');
+    curZip=had?null:await queueKey();schedCheck();
+  }else{curZip=null;await addFiles([f],false);log('Napili: '+f.name)}
 });
 function render(){
   $('list').innerHTML=queue.length?queue.map((q,i)=>`<div class="it"><span>${q.path.replace(/[<>&]/g,'')}</span><b data-i="${i}">✕</b></div>`).join(''):'Wala pang napiling file.';
   $('clr').hidden=!queue.length;
   $('go').disabled=!queue.length;
   $('go').textContent=queue.length?`Upload ${queue.length} file(s)`:'Upload sa GitHub';
+  window._same=false;schedCheck();
 }
 
-$('list').onclick=e=>{const i=e.target.dataset&&e.target.dataset.i;if(i!==undefined){queue.splice(+i,1);render()}};
-$('clr').onclick=()=>{queue=[];render()};
+$('list').onclick=e=>{const i=e.target.dataset&&e.target.dataset.i;if(i!==undefined){curZip=null;queue.splice(+i,1);render()}};
+$('clr').onclick=()=>{curZip=null;queue=[];render()};
 // payagan ulit piliin ang parehong file
 ['files','folder','zip'].forEach(id=>$(id).addEventListener('click',e=>{e.target.value=''}));
 function b64(buf){
@@ -279,7 +281,7 @@ const enc=p=>p.split('/').map(encodeURIComponent).join('/');
 // ---- Status steps, banner, clone output ----
 const STEPS=['up','cm','pb','out'];
 const step=(k,s)=>{$('s_'+k).className='stp '+s};
-function resetSteps(){$('steps').hidden=false;STEPS.forEach(k=>step(k,''));$('banner').hidden=true;$('outBox').hidden=true}
+function resetSteps(){window._chkB=0;$('steps').hidden=false;STEPS.forEach(k=>step(k,''));$('banner').hidden=true;$('outBox').hidden=true}
 function failStep(){let hit=0;for(const k of STEPS)if($('s_'+k).classList.contains('run')){step(k,'er');hit=1}if(!hit)step('up','er')}
 function banner(t,c){const b=$('banner');b.textContent=t;b.className=c;b.hidden=false;b.scrollIntoView({behavior:'smooth',block:'nearest'})}
 function showOut(repo,branch){step('out','run');$('cloneCmd').value=`git clone -b ${branch} https://github.com/${repo}.git`;$('outBox').hidden=false;step('out','ok')}
@@ -376,6 +378,68 @@ async function gitPush({repo,branch,dir,msg,H}){
   }
 }
 
+// ---- Detector: na-upload at na-commit na ba ang napili? ----
+let curZip=null,chkN=0,chkT;
+const zipRec=()=>{try{return JSON.parse(localStorage.getItem('ghu_zips')||'{}')}catch(e){return {}}};
+async function queueKey(){
+  const hex=async b=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',b))].map(x=>x.toString(16).padStart(2,'0')).join('');
+  const ok=window.crypto&&crypto.subtle,parts=[];
+  for(const q of [...queue].sort((a,b)=>a.path<b.path?-1:1))parts.push(q.path+'\0'+(ok?await hex(q.data):q.data.byteLength));
+  return ok?hex(te.encode(parts.join('\n'))):parts.join('\n');
+}
+function saveZip(repo,branch,sha){
+  if(!curZip)return;
+  try{
+    const m=zipRec();m[curZip]={repo,branch,sha:sha||'',t:Date.now()};
+    Object.keys(m).sort((a,b)=>m[b].t-m[a].t).slice(50).forEach(x=>delete m[x]);
+    localStorage.setItem('ghu_zips',JSON.stringify(m));
+  }catch(e){}
+}
+function schedCheck(){
+  clearTimeout(chkT);
+  if(!queue.length){chkN++;if(window._chkB){$('banner').hidden=true;window._chkB=0}return}
+  chkT=setTimeout(checkRepo,400);
+}
+async function checkRepo(){
+  const n=++chkN,rec=curZip?zipRec()[curZip]:null;
+  const recTxt=r=>`${r.sha?'commit '+r.sha+' ':''}sa ${r.repo}@${r.branch}, ${new Date(r.t).toLocaleString()}`;
+  const show=t=>{if(n!==chkN)return;banner(t,'in');window._chkB=1};
+  const token=$('token').value.replace(/[^\x21-\x7E]/g,''),repo=$('repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,'').split('/').slice(0,2).join('/');
+  if(!token||!repo.includes('/')){
+    if(rec)show(`Na-upload na ang ZIP na ito dati: ${recTxt(rec)}. Ilagay ang token at repo para ma-verify sa repo.`);
+    else if(window._chkB){$('banner').hidden=true;window._chkB=0}
+    return;
+  }
+  try{
+    const H={Authorization:'Bearer '+token,Accept:'application/vnd.github+json'};
+    const dir=$('dir').value.trim().replace(/^\/+|\/+$/g,''),prefix=dir?dir+'/':'',lf=$('crlf').checked;
+    let branch=$('branch').value.trim();
+    if(!branch)branch=(await gh(H,'GET',repo)).default_branch;
+    const head=await gh(H,'GET',`${repo}/git/ref/heads/${enc(branch)}`);
+    const base=(await gh(H,'GET',`${repo}/git/commits/${head.object.sha}`)).tree.sha;
+    const rt=await gh(H,'GET',`${repo}/git/trees/${base}?recursive=1`);
+    if(rt.truncated)throw new Error('Napakalaki ng repo, hindi ma-compare.');
+    const remote={};for(const t of rt.tree)if(t.type==='blob')remote[t.path]=t.sha;
+    let same=0,nw=0,ch=0,dels=0;
+    for(const q of queue){
+      const path=prefix+q.path.replace(/^\/+/,''),sha=await blobSha(lf?toLF(q.data):q.data),r=remote[path];
+      if(r&&sha&&r===sha)same++;else if(r)ch++;else nw++;
+    }
+    if($('mirror').checked){const keep=new Set(queue.map(q=>prefix+q.path.replace(/^\/+/,'')));for(const p in remote)if((!prefix||p.startsWith(prefix))&&!keep.has(p))dels++}
+    if(n!==chkN)return;
+    const all=!nw&&!ch&&!dels;
+    window._same=all;if(all)$('go').disabled=true;
+    show(all
+      ?`✔ Naka-upload at na-commit na ang laman nito sa ${repo}@${branch}. Walang kailangang i-upload.`+(rec?` Huling push: ${recTxt(rec)}.`:'')
+      :`${nw} bago, ${ch} binago, ${same} pareho na${dels?`, ${dels} buburahin`:''}.`+(rec?` (Na-upload na ito dati: ${recTxt(rec)}, pero may pagkakaiba na ngayon.)`:''));
+  }catch(e){
+    if(n!==chkN)return;
+    log('⚠ Hindi ma-check sa repo: '+e.message,'er');
+    if(rec)show(`Na-upload na ang ZIP na ito dati: ${recTxt(rec)}. (Hindi ma-verify sa repo ngayon.)`);
+  }
+}
+['token','repo','branch','dir','crlf','mirror'].forEach(id=>$(id).addEventListener('change',schedCheck));
+
 $('go').onclick=async()=>{
   const token=$('token').value.replace(/[^\x21-\x7E]/g,''),repo=$('repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,'').split('/').slice(0,2).join('/'),
         branch0=$('branch').value.trim(),msg=$('msg').value.trim()||'Upload files';
@@ -402,9 +466,9 @@ $('go').onclick=async()=>{
       const r=window._res||{};
       if(r.committed)banner(`✔ Successfully na-commit at na-publish! ${r.n} file(s) sa ${repo} (${branch}) — commit ${r.sha}`,'ok');
       else banner('Walang pagbabago, kaya walang na-commit.','in');
-      showOut(repo,branch);
+      showOut(repo,branch);saveZip(repo,branch,r.sha);
       log(`https://github.com/${repo}/tree/${branch}`);if($('remember').checked)autoExport();
-      queue=[];render();return;
+      curZip=null;queue=[];render();return;
     }
   }catch(e){
     if(e.fallback){log('Bagong repo na wala pang commit. File-by-file muna ang unang upload.')}
@@ -437,9 +501,9 @@ $('go').onclick=async()=>{
   }
   log(`Tapos: ${ok} na-upload, ${fail} nabigo.`,fail?'er':'ok');
   if(fail){failStep();banner(`✖ Hindi kumpleto: ${ok} na-upload, ${fail} nabigo.`,'er')}
-  else{step('up','ok');step('cm','ok');step('pb','ok');banner(`✔ Successfully na-commit at na-publish! ${ok} file(s) sa ${repo} (${branch})`,'ok');showOut(repo,branch)}
+  else{step('up','ok');step('cm','ok');step('pb','ok');banner(`✔ Successfully na-commit at na-publish! ${ok} file(s) sa ${repo} (${branch})`,'ok');showOut(repo,branch);saveZip(repo,branch,'')}
   if(ok){log(`https://github.com/${repo}/tree/${branch}`);if($('remember').checked)autoExport()}
-  if(!fail){queue=[];render()}
+  if(!fail){curZip=null;queue=[];render()}
   $('go').disabled=!queue.length;
 };
 </script>

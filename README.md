@@ -61,6 +61,12 @@ O i-type sa Chrome: github.com/settings/personal-access-tokens/new
 - May banner sa taas ng log: berde kapag successful na-commit at na-publish, pula kapag nabigo, abuhin kapag walang pagbabago.
 - Pagkatapos ng push, lalabas ang **Check repo :** na input na may `git clone -b branch https://github.com/owner/repo.git`. I-tap ang **Copy** para makopya.
 
+## Detector: na-upload na ba ang ZIP?
+- Pagkapili ng ZIP/files (kapag may token at repo na), kinukumpara ang bawat file sa laman ng branch sa GitHub. Kung lahat ay pareho na, lalabas ang banner na **"Naka-upload at na-commit na"** at naka-disable ang Upload button.
+- Kung may pagkakaiba, ipapakita kung ilan ang bago, binago, at pareho na.
+- Tinatandaan din sa phone ang bawat ZIP na na-push na (repo, branch, commit, petsa). Kapag pinili ulit, lalabas kung kailan ito huling na-upload, kahit wala pang token.
+- Kapag naka-check ang sync (burahin), kasama sa tinitingnan ang mga file na buburahin.
+
 ## Mga error
 - 401: mali o expired ang token.
 - 404: mali ang repo/branch, o hindi napili ang repo sa token.
