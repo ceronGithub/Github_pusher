@@ -50,10 +50,12 @@ O i-type sa Chrome: github.com/settings/personal-access-tokens/new
 - Naka-uncheck: ang .zip file mismo ang ina-upload sa repo.
 - I-check/uncheck BAGO piliin ang zip.
 
-## Backup ng settings (token/repo)
-- Export settings: nagse-save ng gh-uploader-settings.txt sa Downloads (token, repo, branch, folder).
-- Auto: pagkatapos ng successful upload, kusang nagda-download ng txt kapag nagbago ang settings.
-- Import settings: piliin ang txt para mapuno ulit ang fields (hal. pagkatapos mag-reinstall o mag-clear ng data).
+## Backup ng settings (lahat ng repo)
+- Iisang `gh-uploader-settings.txt` ang laman ng **lahat ng repo** mo: token, repo, branch, folder, at ang mga check (LF, sync, extract ZIP).
+- Pagkatapos ng successful upload, kapag **bagong repo** o may nagbago, nadadagdag/na-uupdate ito sa listahan at nagda-download ng bagong txt. Hindi nabubura ang ibang repo.
+- Export settings: sine-save ang current na repo kasama ng lahat ng nasa listahan.
+- Import settings: piliin ang txt, madadagdag/mau-update ang listahan sa phone, tapos lalabas ang **Pumili ng repo** — i-tap ang gagamitin para mapuno ang fields. Kung isa lang ang repo sa file, kusang ilalagay.
+- Hindi kayang palitan ng browser ang lumang file sa Downloads, kaya ang bago ay may kasamang lahat; burahin na lang ang luma. Compatible din ang lumang txt format.
 - Plain text ang file; gumamit ng fine-grained token (1 repo, may expiration).
 
 ## Status, banner at Check repo

@@ -77,6 +77,12 @@ button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
   </div>
 </div>
 
+<div class="card" id="profs" hidden>
+  <label>Pumili ng repo na gagamitin</label>
+  <div id="plist"></div>
+  <button class="clr" id="pclose">Isara</button>
+</div>
+
 <div class="card">
   <input type="file" id="files" multiple hidden>
   <input type="file" id="folder" webkitdirectory multiple hidden>
@@ -137,30 +143,95 @@ try{
 }catch(e){}
 
 // ---- Export / Import settings (txt) ----
-const KEYS=['token','repo','branch','dir'];
-const settingsText=()=>'GitHub Uploader settings\n'+KEYS.map(k=>k+'='+$(k).value.trim()).join('\n')+'\n';
+const KEYS=['token','repo','branch','dir'],CHK=['crlf','mirror','unzip'],ALL=[...KEYS,...CHK];
+const normR=v=>v.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,'').split('/').slice(0,2).join('/');
+const pKey=p=>p.repo.toLowerCase()+'@'+p.branch;
+const sig=p=>JSON.stringify(ALL.map(k=>p[k]));
+const getProfs=()=>{try{const a=JSON.parse(localStorage.getItem('ghu_profiles')||'[]');return Array.isArray(a)?a:[]}catch(e){return []}};
+const setProfs=a=>{try{localStorage.setItem('ghu_profiles',JSON.stringify(a))}catch(e){}};
+function curProf(){
+  const p={t:Date.now()};
+  for(const k of KEYS)p[k]=$(k).value.trim();
+  p.token=p.token.replace(/[^\x21-\x7E]/g,'');p.repo=normR(p.repo);p.dir=p.dir.replace(/^\/+|\/+$/g,'');
+  for(const k of CHK)p[k]=$(k).checked?1:0;
+  return p;
+}
+// 'new' = bagong repo, 'upd' = na-update, 'same' = walang nagbago
+function upsert(list,p){
+  const i=list.findIndex(x=>pKey(x)===pKey(p));
+  if(i<0){list.push(p);return 'new'}
+  if(sig(list[i])===sig(p))return 'same';
+  if((p.t||0)>=(list[i].t||0)){list[i]=p;return 'upd'}
+  return 'same';
+}
+function saveProfile(){
+  const p=curProf();if(!p.token||!p.repo.includes('/'))return null;
+  const a=getProfs(),r=upsert(a,p);if(r!=='same')setProfs(a);return r;
+}
+// lahat ng repo sa isang txt
+const settingsText=()=>'GitHub Uploader settings v2\n'+getProfs().map(p=>'\n[profile]\n'+ALL.map(k=>k+'='+(p[k]??'')).join('\n')+'\nt='+(p.t||0)).join('\n')+'\n';
 function downloadTxt(t){
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));
   a.download='gh-uploader-settings.txt';
   document.body.appendChild(a);a.click();a.remove();
 }
-$('bExp').onclick=()=>{downloadTxt(settingsText());try{localStorage.setItem('ghu_last',settingsText())}catch(e){};log('Na-export ang settings (tingnan sa Downloads).','ok')};
+$('bExp').onclick=()=>{
+  const r=saveProfile(),a=getProfs();
+  if(!a.length){log('Walang maisasave: ilagay muna ang token at repo.','er');return}
+  const t=settingsText();downloadTxt(t);try{localStorage.setItem('ghu_last',t)}catch(e){}
+  log(`Na-export ang ${a.length} repo sa gh-uploader-settings.txt (tingnan sa Downloads).`+(r==='new'?' Kasama ang bagong repo.':''),'ok');
+};
 $('bImp').onclick=()=>$('impf').click();
-$('impf').onchange=async e=>{
-  const f=e.target.files[0];if(!f)return;
-  const t=await f.text();let n=0;
+function parseSettings(t){
+  const out=[];let cur=null;
+  const push=()=>{if(cur&&cur.repo)out.push(cur);cur=null};
   for(const line of t.split(/\r?\n/)){
+    if(line.trim()==='[profile]'){push();cur={};continue}
     const i=line.indexOf('=');if(i<1)continue;
     const k=line.slice(0,i).trim(),v=line.slice(i+1).trim();
-    if(KEYS.includes(k)&&v){$(k).value=v;n++;try{localStorage.setItem('ghu_'+k,v)}catch(e){}}
+    if(!cur)cur={};
+    if(ALL.includes(k)||k==='t')cur[k]=v;
   }
-  log(n?`Na-import ang ${n} setting(s).`:'Walang nabasang settings sa file.',n?'ok':'er');
-  e.target.value='';
+  push();
+  return out.map(p=>{
+    const o={token:p.token||'',repo:normR(p.repo||''),branch:p.branch||'',dir:p.dir||'',t:+p.t||0};
+    for(const k of CHK)if(k in p)o[k]=+p[k]?1:0;
+    return o;
+  });
+}
+function applyProfile(p){
+  for(const k of KEYS){$(k).value=p[k]||'';try{localStorage.setItem('ghu_'+k,p[k]||'')}catch(e){}}
+  for(const k of CHK)if(k in p)$(k).checked=!!p[k];
+  schedCheck();
+  log(`Napili: ${p.repo}${p.branch?'@'+p.branch:''}${p.dir?' ('+p.dir+')':''}`,'ok');
+}
+function showProfs(list){
+  window._plist=list;
+  $('plist').innerHTML=list.map((p,i)=>`<div class="it" data-i="${i}" style="cursor:pointer"><span>${(p.repo+(p.branch?'@'+p.branch:'')+(p.dir?' · '+p.dir:'')+(p.token?' · ····'+p.token.slice(-4):'')).replace(/[<>&"]/g,'')}</span><span style="color:var(--bl)">Gamitin</span></div>`).join('');
+  $('profs').hidden=false;$('profs').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+$('plist').onclick=e=>{const r=e.target.closest('.it');if(!r)return;applyProfile(window._plist[+r.dataset.i]);$('profs').hidden=true};
+$('pclose').onclick=()=>{$('profs').hidden=true};
+$('impf').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const list=parseSettings(await f.text());e.target.value='';
+  if(!list.length){log('Walang nabasang settings sa file.','er');return}
+  const a=getProfs();let nw=0,up=0;
+  for(const p of list){const r=upsert(a,{...p,t:p.t||Date.now()});if(r==='new')nw++;else if(r==='upd')up++}
+  setProfs(a);
+  log(`Na-import: ${list.length} repo (${nw} bago, ${up} na-update).`,'ok');
+  if(list.length===1)applyProfile(list[0]);else showProfs(list);
 };
-// auto-export: kapag nagbago ang settings pagkatapos ng successful upload
+// auto-export: kapag may bagong repo o nagbago ang settings pagkatapos ng successful upload
 function autoExport(){
-  try{const t=settingsText();if(localStorage.getItem('ghu_last')!==t){downloadTxt(t);localStorage.setItem('ghu_last',t);log('Auto-saved ang settings sa gh-uploader-settings.txt (Downloads).','ok')}}catch(e){}
+  try{
+    const r=saveProfile(),t=settingsText();
+    if(localStorage.getItem('ghu_last')!==t){
+      downloadTxt(t);localStorage.setItem('ghu_last',t);
+      log((r==='new'?'Bagong repo: naidagdag sa export settings. ':'Na-update ang export settings. ')+'(gh-uploader-settings.txt sa Downloads)','ok');
+    }
+  }catch(e){}
 }
 
 $('bFiles').onclick=()=>$('files').click();
