@@ -13,7 +13,7 @@ body{margin:0;padding:16px;background:var(--bg);color:var(--tx);font:16px system
 h1{font-size:20px;margin:0 0 12px}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;margin-bottom:12px}
 label{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
-input[type=text],input[type=password]{width:100%;padding:10px;border-radius:6px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:16px}
+input[type=text],input[type=password],input[type=date]{width:100%;padding:10px;border-radius:6px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:16px}
 button{width:100%;padding:12px;border:0;border-radius:8px;font-size:16px;color:#fff;background:var(--ac);margin-top:10px}
 button.sec{background:var(--bl)}
 button:disabled{opacity:.5}
@@ -42,6 +42,10 @@ button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
 #banner.ok{background:#12261e;border:1px solid #238636;color:#3fb950}
 #banner.er{background:#2d1517;border:1px solid #f85149;color:#f85149}
 #banner.in{background:#1c2128;border:1px solid var(--bd);color:var(--mu)}
+#expn{font-size:13px;margin-top:6px}
+.df{font:12px monospace;white-space:pre-wrap;word-break:break-all;max-height:300px;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:6px;margin:4px 0}
+.df div.a{color:#3fb950}.df div.d{color:#f85149}.df div.c{color:var(--mu)}
+.mu{color:var(--mu);font-size:13px;padding:6px 0}
 </style>
 </head>
 <body>
@@ -63,12 +67,16 @@ button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
     </ol>
     <a class="btn" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Gumawa ng token sa GitHub ↗</a>
   </details>
+  <label>Token expiration (optional)</label>
+  <input type="date" id="exp">
+  <div id="expn" hidden></div>
   <label>Repo (owner/repo)</label>
   <input type="text" id="repo" placeholder="username/repository">
   <div class="row">
     <div><label>Branch</label><input type="text" id="branch" placeholder="blangko = default branch ng repo"></div>
     <div><label>Folder sa repo (optional)</label><input type="text" id="dir" placeholder="hal. src/"></div>
   </div>
+  <button class="sec" id="bBr">Branches / gumawa ng bagong branch</button>
   <div class="chk"><input type="checkbox" id="remember" checked><span>Tandaan ang token sa phone na ito</span></div>
   <input type="file" id="impf" accept=".txt,text/plain" hidden>
   <div class="row">
@@ -81,6 +89,15 @@ button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
   <label>Pumili ng repo na gagamitin</label>
   <div id="plist"></div>
   <button class="clr" id="pclose">Isara</button>
+</div>
+
+<div class="card" id="brs" hidden>
+  <label>Pumili ng branch</label>
+  <div id="brlist"></div>
+  <label>O gumawa ng bagong branch (galing sa branch na nasa field, o default)</label>
+  <input type="text" id="newbr" placeholder="hal. feature/login">
+  <button class="sec" id="bNewBr">Gumawa ng branch</button>
+  <button class="clr" id="brclose">Isara</button>
 </div>
 
 <div class="card">
@@ -97,10 +114,17 @@ button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
   <div class="chk"><input type="checkbox" id="mirror"><span>Burahin sa repo ang files na wala sa napili (sync)</span></div>
   <div id="list">Wala pang napiling file.</div>
   <button class="clr" id="clr" hidden>Alisin lahat ng napili</button>
+  <button class="sec" id="bPrev" hidden>Preview ng pagbabago</button>
   <label>Commit message</label>
   <input type="text" id="msg" value="Upload files via GitHub Uploader">
   <button id="go" disabled>Upload sa GitHub</button>
   <progress id="prog" value="0" max="1" hidden></progress>
+</div>
+
+<div class="card" id="prev" hidden>
+  <label>Mga pagbabago (i-tap ang file para makita ang diff)</label>
+  <div id="pvlist"></div>
+  <button class="clr" id="pvclose">Isara</button>
 </div>
 
 <div id="banner" hidden></div>
@@ -113,6 +137,16 @@ button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
     <label>Check repo :</label>
     <div class="row"><input type="text" id="cloneCmd" readonly><button class="sec" id="bCopy" style="flex:none;width:auto;margin-top:0;padding:10px 16px">Copy</button></div>
   </div>
+</div>
+
+<div class="card" id="prc" hidden>
+  <label>Pull Request</label>
+  <label>Base (papuntang branch)</label>
+  <input type="text" id="prBase">
+  <label>Title</label>
+  <input type="text" id="prTitle">
+  <button id="prGo">Gumawa ng Pull Request</button>
+  <div id="prOut"></div>
 </div>
 
 <div class="card"><div id="log">Log dito...</div></div>
@@ -139,11 +173,11 @@ const log=(t,c)=>{const d=document.createElement('div');d.textContent=t;if(c)d.c
 
 // restore saved settings
 try{
-  for(const k of ['token','repo','branch','dir']){const v=localStorage.getItem('ghu_'+k);if(v)$(k).value=v}
+  for(const k of ['token','repo','branch','dir','exp']){const v=localStorage.getItem('ghu_'+k);if(v)$(k).value=v}
 }catch(e){}
 
 // ---- Export / Import settings (txt) ----
-const KEYS=['token','repo','branch','dir'],CHK=['crlf','mirror','unzip'],ALL=[...KEYS,...CHK];
+const KEYS=['token','repo','branch','dir','exp'],CHK=['crlf','mirror','unzip'],ALL=[...KEYS,...CHK];
 const normR=v=>v.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,'').split('/').slice(0,2).join('/');
 const pKey=p=>p.repo.toLowerCase()+'@'+p.branch;
 const sig=p=>JSON.stringify(ALL.map(k=>p[k]));
@@ -203,7 +237,7 @@ function parseSettings(t){
 function applyProfile(p){
   for(const k of KEYS){$(k).value=p[k]||'';try{localStorage.setItem('ghu_'+k,p[k]||'')}catch(e){}}
   for(const k of CHK)if(k in p)$(k).checked=!!p[k];
-  schedCheck();
+  schedCheck();expCheck();
   log(`Napili: ${p.repo}${p.branch?'@'+p.branch:''}${p.dir?' ('+p.dir+')':''}`,'ok');
 }
 function showProfs(list){
@@ -352,10 +386,10 @@ const enc=p=>p.split('/').map(encodeURIComponent).join('/');
 // ---- Status steps, banner, clone output ----
 const STEPS=['up','cm','pb','out'];
 const step=(k,s)=>{$('s_'+k).className='stp '+s};
-function resetSteps(){window._chkB=0;$('steps').hidden=false;STEPS.forEach(k=>step(k,''));$('banner').hidden=true;$('outBox').hidden=true}
+function resetSteps(){window._chkB=0;$('prc').hidden=true;$('prev').hidden=true;$('steps').hidden=false;STEPS.forEach(k=>step(k,''));$('banner').hidden=true;$('outBox').hidden=true}
 function failStep(){let hit=0;for(const k of STEPS)if($('s_'+k).classList.contains('run')){step(k,'er');hit=1}if(!hit)step('up','er')}
 function banner(t,c){const b=$('banner');b.textContent=t;b.className=c;b.hidden=false;b.scrollIntoView({behavior:'smooth',block:'nearest'})}
-function showOut(repo,branch){step('out','run');$('cloneCmd').value=`git clone -b ${branch} https://github.com/${repo}.git`;$('outBox').hidden=false;step('out','ok')}
+function showOut(repo,branch){step('out','run');$('cloneCmd').value=`git clone -b ${branch} https://github.com/${repo}.git`;$('outBox').hidden=false;step('out','ok');showPR(repo,branch)}
 $('bCopy').onclick=async()=>{
   const i=$('cloneCmd'),t=i.value;let ok=false;
   try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
@@ -387,7 +421,7 @@ async function gh(H,method,path,body){
     if(r.ok)return r.json();
     const j=await r.json().catch(()=>({}));
     if(t<3&&(r.status>=500||r.status===429||(r.status===403&&/rate limit|abuse|secondary/i.test(j.message||'')))){await new Promise(res=>setTimeout(res,1000*(t+1)));continue}
-    const e=new Error(`${r.status} ${j.message||''}`);e.status=r.status;throw e;
+    const e=new Error(`${r.status} ${j.message||''}${j.errors&&j.errors[0]&&j.errors[0].message?' - '+j.errors[0].message:''}`);e.status=r.status;throw e;
   }
 }
 async function gitPush({repo,branch,dir,msg,H}){
@@ -397,7 +431,7 @@ async function gitPush({repo,branch,dir,msg,H}){
   try{head=await gh(H,'GET',ref)}
   catch(e){
     if(e.status===409){const x=new Error('empty');x.fallback=1;throw x}
-    if(e.status===404)throw new Error(`Walang branch na "${branch}" sa ${repo} (o walang access ang token). Gumawa muna ng branch sa GitHub.`);
+    if(e.status===404){const x=new Error(`Walang branch na "${branch}" sa ${repo} (o walang access ang token).`);x.nobranch=1;throw x}
     throw e;
   }
   let parent=head.object.sha;
@@ -468,6 +502,7 @@ function saveZip(repo,branch,sha){
 }
 function schedCheck(){
   clearTimeout(chkT);
+  $('bPrev').hidden=true;if(!queue.length)$('prev').hidden=true;
   if(!queue.length){chkN++;if(window._chkB){$('banner').hidden=true;window._chkB=0}return}
   chkT=setTimeout(checkRepo,400);
 }
@@ -492,12 +527,14 @@ async function checkRepo(){
     if(rt.truncated)throw new Error('Napakalaki ng repo, hindi ma-compare.');
     const remote={};for(const t of rt.tree)if(t.type==='blob')remote[t.path]=t.sha;
     let same=0,nw=0,ch=0,dels=0;
+    const items=[];
     for(const q of queue){
-      const path=prefix+q.path.replace(/^\/+/,''),sha=await blobSha(lf?toLF(q.data):q.data),r=remote[path];
-      if(r&&sha&&r===sha)same++;else if(r)ch++;else nw++;
+      const path=prefix+q.path.replace(/^\/+/,''),data=lf?toLF(q.data):q.data,sha=await blobSha(data),r=remote[path];
+      if(r&&sha&&r===sha)same++;else if(r){ch++;items.push({s:'~',path,data,rsha:r})}else{nw++;items.push({s:'+',path,data})}
     }
-    if($('mirror').checked){const keep=new Set(queue.map(q=>prefix+q.path.replace(/^\/+/,'')));for(const p in remote)if((!prefix||p.startsWith(prefix))&&!keep.has(p))dels++}
+    if($('mirror').checked){const keep=new Set(queue.map(q=>prefix+q.path.replace(/^\/+/,'')));for(const p in remote)if((!prefix||p.startsWith(prefix))&&!keep.has(p)){dels++;items.push({s:'-',path:p,rsha:remote[p]})}}
     if(n!==chkN)return;
+    window._pv={items,repo,H};$('bPrev').hidden=!items.length;$('bPrev').textContent=`Preview ng pagbabago (${items.length})`;
     const all=!nw&&!ch&&!dels;
     window._same=all;if(all)$('go').disabled=true;
     show(all
@@ -511,14 +548,154 @@ async function checkRepo(){
 }
 ['token','repo','branch','dir','crlf','mirror'].forEach(id=>$(id).addEventListener('change',schedCheck));
 
+// ---- Token expiration warning (manual; hindi nababasa ng browser ang header ng GitHub) ----
+function expCheck(){
+  const v=$('exp').value,n=$('expn');
+  if(!v){n.hidden=true;return}
+  const days=Math.ceil((new Date(v+'T23:59:59')-Date.now())/864e5);
+  n.hidden=false;
+  n.style.color=days<=3?'#f85149':days<=14?'#d29922':'#3fb950';
+  n.textContent=days<0?`⚠ Expired na ang token noong ${v}. Gumawa ng bago.`:days<=14?`⚠ Mag-e-expire ang token sa ${days} araw (${v}).`:`Valid pa ang token: ${days} araw ang natitira.`;
+}
+$('exp').addEventListener('change',expCheck);expCheck();
+
+// ---- Branch picker / gumawa ng branch ----
+const ghCtx=()=>{
+  const token=$('token').value.replace(/[^\x21-\x7E]/g,''),repo=normR($('repo').value);
+  if(!token||!repo.includes('/'))throw new Error('Ilagay muna ang token at repo.');
+  return {repo,H:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}};
+};
+async function createBranch(H,repo,name,from){
+  if(!from)from=(await gh(H,'GET',repo)).default_branch;
+  const src=await gh(H,'GET',`${repo}/git/ref/heads/${enc(from)}`);
+  await gh(H,'POST',`${repo}/git/refs`,{ref:'refs/heads/'+name,sha:src.object.sha});
+  return from;
+}
+function setBranch(name){
+  $('branch').value=name;try{localStorage.setItem('ghu_branch',name)}catch(e){}
+  schedCheck();$('brs').hidden=true;
+}
+$('bBr').onclick=async()=>{
+  try{
+    const {repo,H}=ghCtx(),def=(await gh(H,'GET',repo)).default_branch,brs=await gh(H,'GET',`${repo}/branches?per_page=100`),box=$('brlist');
+    box.textContent='';
+    for(const b of brs){
+      const d=document.createElement('div'),a=document.createElement('span'),g=document.createElement('span');
+      d.className='it';d.style.cursor='pointer';a.textContent=b.name+(b.name===def?' (default)':'');g.textContent='Gamitin';g.style.color='var(--bl)';
+      d.append(a,g);d.onclick=()=>setBranch(b.name);box.append(d);
+    }
+    $('brs').hidden=false;$('brs').scrollIntoView({behavior:'smooth',block:'nearest'});
+  }catch(e){log('✖ '+e.message,'er');banner('✖ Hindi makuha ang branches: '+e.message,'er')}
+};
+$('brclose').onclick=()=>{$('brs').hidden=true};
+$('bNewBr').onclick=async()=>{
+  const name=$('newbr').value.trim();
+  if(!/^[\w.\-\/]+$/.test(name)||name.endsWith('/')||name.includes('..')){log('✖ Hindi valid ang pangalan ng branch.','er');return}
+  $('bNewBr').disabled=true;
+  try{
+    const {repo,H}=ghCtx(),from=await createBranch(H,repo,name,$('branch').value.trim());
+    log(`✔ Nagawa ang branch ${name} mula sa ${from}`,'ok');banner(`✔ Nagawa ang branch ${name} (galing sa ${from})`,'ok');
+    $('newbr').value='';setBranch(name);
+  }catch(e){log('✖ '+e.message,'er');banner('✖ Hindi nagawa ang branch: '+e.message,'er')}
+  $('bNewBr').disabled=false;
+};
+
+// ---- Pull Request ----
+async function showPR(repo,branch){
+  try{
+    const H=window._ctx.H,def=(await gh(H,'GET',repo)).default_branch;
+    if(def===branch){$('prc').hidden=true;return}
+    $('prBase').value=def;$('prTitle').value=window._ctx.msg;$('prOut').textContent='';$('prc').hidden=false;
+    window._pr={repo,branch,H};
+  }catch(e){}
+}
+function prLink(t,url){
+  const o=$('prOut');o.textContent='';
+  const d=document.createElement('div');d.className='mu';d.textContent=t;o.append(d);
+  if(url){const a=document.createElement('a');a.className='btn';a.href=url;a.target='_blank';a.rel='noopener';a.textContent='Buksan ang PR ↗';o.append(a)}
+}
+$('prGo').onclick=async()=>{
+  const {repo,branch,H}=window._pr,base=$('prBase').value.trim(),title=$('prTitle').value.trim()||branch;
+  $('prGo').disabled=true;$('prGo').textContent='Gumagawa ng PR...';
+  try{
+    const pr=await gh(H,'POST',`${repo}/pulls`,{title,head:branch,base});
+    prLink(`✔ Nagawa ang PR #${pr.number}`,pr.html_url);log(`✔ PR #${pr.number}: ${pr.html_url}`,'ok');
+  }catch(e){
+    let done=false;
+    if(e.status===422){
+      try{
+        const ex=await gh(H,'GET',`${repo}/pulls?state=open&head=${repo.split('/')[0]}:${enc(branch)}&base=${enc(base)}`);
+        if(ex.length){prLink(`May bukas nang PR #${ex[0].number}`,ex[0].html_url);done=true}
+      }catch(e2){}
+    }
+    if(!done){prLink('✖ '+e.message);log('✖ PR: '+e.message,'er')}
+  }
+  $('prGo').disabled=false;$('prGo').textContent='Gumawa ng Pull Request';
+};
+
+// ---- Preview ng pagbabago + diff ----
+function diffLines(a,b){
+  let s=0;while(s<a.length&&s<b.length&&a[s]===b[s])s++;
+  let ea=a.length,eb=b.length;while(ea>s&&eb>s&&a[ea-1]===b[eb-1]){ea--;eb--}
+  const A=a.slice(s,ea),B=b.slice(s,eb),n=A.length,m=B.length;
+  if(n*m>4e6)return null;
+  const dp=Array.from({length:n+1},()=>new Uint32Array(m+1));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)dp[i][j]=A[i]===B[j]?dp[i+1][j+1]+1:Math.max(dp[i+1][j],dp[i][j+1]);
+  const out=[];for(let i=0;i<s;i++)out.push([' ',a[i]]);
+  let i=0,j=0;
+  while(i<n&&j<m){if(A[i]===B[j]){out.push([' ',A[i]]);i++;j++}else if(dp[i+1][j]>=dp[i][j+1])out.push(['-',A[i++]]);else out.push(['+',B[j++]])}
+  while(i<n)out.push(['-',A[i++]]);while(j<m)out.push(['+',B[j++]]);
+  for(let k=ea;k<a.length;k++)out.push([' ',a[k]]);
+  return out;
+}
+const isBin=u=>{const n=Math.min(u.length,8000);for(let i=0;i<n;i++)if(u[i]===0)return true;return false};
+async function toggleDiff(it,h){
+  if(!h.hidden){h.hidden=true;return}
+  h.hidden=false;if(h.dataset.done)return;
+  h.className='mu';h.textContent='Loading...';
+  try{
+    let oldB=new Uint8Array(0);const newB=it.data?new Uint8Array(it.data):new Uint8Array(0);
+    if(it.rsha){const {repo,H}=window._pv,bl=await gh(H,'GET',`${repo}/git/blobs/${it.rsha}`);oldB=Uint8Array.from(atob(bl.content.replace(/\s/g,'')),c=>c.charCodeAt(0))}
+    h.dataset.done=1;
+    if(isBin(oldB)||isBin(newB)){h.textContent='Binary file, walang text preview.';return}
+    if(oldB.length>3e5||newB.length>3e5){h.textContent='Masyadong malaki para i-preview.';return}
+    const dec=u=>u.length?new TextDecoder().decode(u).split('\n'):[],d=diffLines(dec(oldB),dec(newB));
+    if(!d){h.textContent='Masyadong maraming linya para i-diff.';return}
+    const keep=new Array(d.length).fill(false);
+    d.forEach((x,i)=>{if(x[0]!==' ')for(let k=Math.max(0,i-3);k<=Math.min(d.length-1,i+3);k++)keep[k]=true});
+    const box=document.createElement('div');box.className='df';
+    const add=(c,t)=>{const l=document.createElement('div');l.className=c;l.textContent=t;box.append(l)};
+    let shown=0,gap=false;
+    for(let i=0;i<d.length;i++){
+      if(!keep[i]){gap=true;continue}
+      if(gap&&shown)add('c','...');gap=false;
+      add(d[i][0]==='+'?'a':d[i][0]==='-'?'d':'c',d[i][0]+' '+d[i][1]);
+      if(++shown>=400){add('c','... (pinutol)');break}
+    }
+    if(!shown)add('c','Walang pagkakaiba sa text (maaaring line endings lang).');
+    h.className='';h.textContent='';h.append(box);
+  }catch(e){h.dataset.done='';h.className='mu';h.textContent='✖ '+e.message}
+}
+$('bPrev').onclick=()=>{
+  const items=(window._pv||{}).items||[],box=$('pvlist'),tag={'+':'bago','~':'binago','-':'buburahin'},col={'+':'#3fb950','~':'#d29922','-':'#f85149'};
+  box.textContent='';
+  for(const it of items){
+    const row=document.createElement('div'),a=document.createElement('span'),b=document.createElement('span'),h=document.createElement('div');
+    row.className='it';row.style.cursor='pointer';a.textContent=it.path;b.textContent=tag[it.s];b.style.color=col[it.s];h.hidden=true;
+    row.append(a,b);row.onclick=()=>toggleDiff(it,h);box.append(row,h);
+  }
+  $('prev').hidden=false;$('prev').scrollIntoView({behavior:'smooth',block:'nearest'});
+};
+$('pvclose').onclick=()=>{$('prev').hidden=true};
+
 $('go').onclick=async()=>{
   const token=$('token').value.replace(/[^\x21-\x7E]/g,''),repo=$('repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,'').split('/').slice(0,2).join('/'),
         branch0=$('branch').value.trim(),msg=$('msg').value.trim()||'Upload files';
   let dir=$('dir').value.trim().replace(/^\/+|\/+$/g,'');
   if(!token||!repo.includes('/')){log('Ilagay ang token at repo (owner/repo).','er');banner('✖ Ilagay ang token at repo (owner/repo).','er');return}
   try{
-    if($('remember').checked){for(const k of ['token','repo','branch','dir'])localStorage.setItem('ghu_'+k,$(k).value.trim())}
-    else{for(const k of ['token','repo','branch','dir'])localStorage.removeItem('ghu_'+k)}
+    if($('remember').checked){for(const k of KEYS)localStorage.setItem('ghu_'+k,$(k).value.trim())}
+    else{for(const k of KEYS)localStorage.removeItem('ghu_'+k)}
   }catch(e){}
   const H={Authorization:'Bearer '+token,Accept:'application/vnd.github+json'};
   let branch=branch0;
@@ -531,7 +708,7 @@ $('go').onclick=async()=>{
     }catch(e){log('✖ Hindi makuha ang default branch — '+e.message,'er');banner('✖ Hindi makuha ang default branch: '+e.message,'er');return}
   }
   $('go').disabled=true;$('prog').hidden=false;$('prog').max=queue.length;$('prog').value=0;
-  resetSteps();step('up','run');
+  resetSteps();step('up','run');window._ctx={H,msg};
   try{
     if(await gitPush({repo,branch,dir,msg,H})){
       const r=window._res||{};
@@ -543,7 +720,11 @@ $('go').onclick=async()=>{
     }
   }catch(e){
     if(e.fallback){log('Bagong repo na wala pang commit. File-by-file muna ang unang upload.')}
-    else{log('✖ '+e.message,'er');failStep();banner('✖ Hindi na-publish: '+e.message,'er');$('go').disabled=!queue.length;return}
+    else{
+      if(e.nobranch&&confirm(`Walang branch na "${branch}". Gumawa mula sa default branch at ituloy ang upload?`)){
+        try{await createBranch(H,repo,branch,'');log(`✔ Nagawa ang branch ${branch}`,'ok');$('go').disabled=false;return $('go').onclick()}catch(e2){e=e2}
+      }
+      log('✖ '+e.message,'er');failStep();banner('✖ Hindi na-publish: '+e.message+(e.status===401?' (mali o expired na ang token)':''),'er');$('go').disabled=!queue.length;return}
   }
   let ok=0,fail=0;
   for(const q of queue){

@@ -69,6 +69,22 @@ O i-type sa Chrome: github.com/settings/personal-access-tokens/new
 - Tinatandaan din sa phone ang bawat ZIP na na-push na (repo, branch, commit, petsa). Kapag pinili ulit, lalabas kung kailan ito huling na-upload, kahit wala pang token.
 - Kapag naka-check ang sync (burahin), kasama sa tinitingnan ang mga file na buburahin.
 
+## Branches at bagong branch
+- **Branches / gumawa ng bagong branch**: ilista ang branches ng repo, i-tap ang gagamitin. O mag-type ng pangalan para gumawa ng bagong branch (galing sa branch na nasa field, o sa default).
+- Kapag nag-upload ka sa branch na wala pa, magtatanong ang app kung gagawa ng branch mula sa default at ituloy ang upload.
+
+## Pull Request
+- Pagkatapos ng push sa branch na hindi default, lalabas ang **Pull Request**: base (default branch) at title (commit message). I-tap ang Gumawa para mag-open ng PR.
+- Kapag may bukas nang PR para sa branch, ipapakita ang link nito.
+
+## Preview ng pagbabago
+- Kapag may token at repo, lalabas ang **Preview ng pagbabago** pagkapili ng files: listahan ng bago (+), binago (~), at buburahin (-).
+- I-tap ang file para makita ang diff (berde = dagdag, pula = tanggal). Binary o napakalaking file ay hindi pino-preview.
+
+## Token expiration
+- Ilagay ang **Token expiration** (petsa na pinili mo nang gumawa ng token). Magbababala ang app kapag 14 araw o mas kaunti na lang, at kapag expired na.
+- Hindi ito awtomatikong nababasa ng browser mula sa GitHub, kaya manual ang petsa. Kasama ito sa export/import settings.
+
 ## Mga error
 - 401: mali o expired ang token.
 - 404: mali ang repo/branch, o hindi napili ang repo sa token.
