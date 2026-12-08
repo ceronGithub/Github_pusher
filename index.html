@@ -100,6 +100,11 @@ button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
   <button class="clr" id="brclose">Isara</button>
 </div>
 
+<div class="card" id="outBox" hidden>
+  <label>Check repo :</label>
+  <div class="row"><input type="text" id="cloneCmd" readonly><button class="sec" id="bCopy" style="flex:none;width:auto;margin-top:0;padding:10px 16px">Copy</button></div>
+</div>
+
 <div class="card">
   <input type="file" id="files" multiple hidden>
   <input type="file" id="folder" webkitdirectory multiple hidden>
@@ -133,10 +138,6 @@ button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
   <div class="stp" id="s_cm"><i></i><span>Committing</span></div>
   <div class="stp" id="s_pb"><i></i><span>Publishing</span></div>
   <div class="stp" id="s_out"><i></i><span>Output</span></div>
-  <div id="outBox" hidden>
-    <label>Check repo :</label>
-    <div class="row"><input type="text" id="cloneCmd" readonly><button class="sec" id="bCopy" style="flex:none;width:auto;margin-top:0;padding:10px 16px">Copy</button></div>
-  </div>
 </div>
 
 <div class="card" id="prc" hidden>
@@ -183,9 +184,10 @@ const pKey=p=>p.repo.toLowerCase()+'@'+p.branch;
 const sig=p=>JSON.stringify(ALL.map(k=>p[k]));
 const getProfs=()=>{try{const a=JSON.parse(localStorage.getItem('ghu_profiles')||'[]');return Array.isArray(a)?a:[]}catch(e){return []}};
 const setProfs=a=>{try{localStorage.setItem('ghu_profiles',JSON.stringify(a))}catch(e){}};
-function curProf(){
+function curProf(br){
   const p={t:Date.now()};
   for(const k of KEYS)p[k]=$(k).value.trim();
+  if(br)p.branch=br;
   p.token=p.token.replace(/[^\x21-\x7E]/g,'');p.repo=normR(p.repo);p.dir=p.dir.replace(/^\/+|\/+$/g,'');
   for(const k of CHK)p[k]=$(k).checked?1:0;
   return p;
@@ -198,23 +200,27 @@ function upsert(list,p){
   if((p.t||0)>=(list[i].t||0)){list[i]=p;return 'upd'}
   return 'same';
 }
-function saveProfile(){
-  const p=curProf();if(!p.token||!p.repo.includes('/'))return null;
+function saveProfile(br){
+  const p=curProf(br);if(!p.token||!p.repo.includes('/'))return null;
   const a=getProfs(),r=upsert(a,p);if(r!=='same')setProfs(a);return r;
 }
 // lahat ng repo sa isang txt
 const settingsText=()=>'GitHub Uploader settings v2\n'+getProfs().map(p=>'\n[profile]\n'+ALL.map(k=>k+'='+(p[k]??'')).join('\n')+'\nt='+(p.t||0)).join('\n')+'\n';
-function downloadTxt(t){
+const expName=br=>{
+  const r=normR($('repo').value).split('/')[1]||'settings',b=br||$('branch').value.trim()||'default';
+  return (r+'_'+b).replace(/[^\w.\-]+/g,'-')+'.txt';
+};
+function downloadTxt(t,name){
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));
-  a.download='gh-uploader-settings.txt';
+  a.download=name||expName();
   document.body.appendChild(a);a.click();a.remove();
 }
 $('bExp').onclick=()=>{
   const r=saveProfile(),a=getProfs();
   if(!a.length){log('Walang maisasave: ilagay muna ang token at repo.','er');return}
   const t=settingsText();downloadTxt(t);try{localStorage.setItem('ghu_last',t)}catch(e){}
-  log(`Na-export ang ${a.length} repo sa gh-uploader-settings.txt (tingnan sa Downloads).`+(r==='new'?' Kasama ang bagong repo.':''),'ok');
+  log(`Na-export ang ${a.length} repo sa ${expName()} (tingnan sa Downloads).`+(r==='new'?' Kasama ang bagong repo.':''),'ok');
 };
 $('bImp').onclick=()=>$('impf').click();
 function parseSettings(t){
@@ -237,7 +243,7 @@ function parseSettings(t){
 function applyProfile(p){
   for(const k of KEYS){$(k).value=p[k]||'';try{localStorage.setItem('ghu_'+k,p[k]||'')}catch(e){}}
   for(const k of CHK)if(k in p)$(k).checked=!!p[k];
-  schedCheck();expCheck();
+  schedCheck();expCheck();updateClone();
   log(`Napili: ${p.repo}${p.branch?'@'+p.branch:''}${p.dir?' ('+p.dir+')':''}`,'ok');
 }
 function showProfs(list){
@@ -258,12 +264,12 @@ $('impf').onchange=async e=>{
   if(list.length===1)applyProfile(list[0]);else showProfs(list);
 };
 // auto-export: kapag may bagong repo o nagbago ang settings pagkatapos ng successful upload
-function autoExport(){
+function autoExport(br){
   try{
-    const r=saveProfile(),t=settingsText();
+    const r=saveProfile(br),t=settingsText();
     if(localStorage.getItem('ghu_last')!==t){
-      downloadTxt(t);localStorage.setItem('ghu_last',t);
-      log((r==='new'?'Bagong repo: naidagdag sa export settings. ':'Na-update ang export settings. ')+'(gh-uploader-settings.txt sa Downloads)','ok');
+      downloadTxt(t,expName(br));localStorage.setItem('ghu_last',t);
+      log((r==='new'?'Bagong repo: naidagdag sa export settings. ':'Na-update ang export settings. ')+'('+expName(br)+' sa Downloads)','ok');
     }
   }catch(e){}
 }
@@ -386,7 +392,7 @@ const enc=p=>p.split('/').map(encodeURIComponent).join('/');
 // ---- Status steps, banner, clone output ----
 const STEPS=['up','cm','pb','out'];
 const step=(k,s)=>{$('s_'+k).className='stp '+s};
-function resetSteps(){window._chkB=0;$('prc').hidden=true;$('prev').hidden=true;$('steps').hidden=false;STEPS.forEach(k=>step(k,''));$('banner').hidden=true;$('outBox').hidden=true}
+function resetSteps(){window._chkB=0;$('prc').hidden=true;$('prev').hidden=true;$('steps').hidden=false;STEPS.forEach(k=>step(k,''));$('banner').hidden=true}
 function failStep(){let hit=0;for(const k of STEPS)if($('s_'+k).classList.contains('run')){step(k,'er');hit=1}if(!hit)step('up','er')}
 function banner(t,c){const b=$('banner');b.textContent=t;b.className=c;b.hidden=false;b.scrollIntoView({behavior:'smooth',block:'nearest'})}
 function showOut(repo,branch){step('out','run');$('cloneCmd').value=`git clone -b ${branch} https://github.com/${repo}.git`;$('outBox').hidden=false;step('out','ok');showPR(repo,branch)}
@@ -559,6 +565,34 @@ function expCheck(){
 }
 $('exp').addEventListener('change',expCheck);expCheck();
 
+// ---- Live na Check repo + auto-export kapag nagbago ang repo/branch ----
+let defBr={},syncN=0;
+async function updateClone(f=true){
+  const repo=normR($('repo').value);
+  if(!repo.includes('/')){$('outBox').hidden=true;return}
+  let br=$('branch').value.trim();
+  if(!br){
+    br=defBr[repo]||'';
+    if(!br&&f){try{const c=ghCtx();defBr[repo]=br=(await gh(c.H,'GET',c.repo)).default_branch}catch(e){}}
+  }
+  if(normR($('repo').value)!==repo)return;
+  $('cloneCmd').value=`git clone ${br?'-b '+br+' ':''}https://github.com/${repo}.git`;$('outBox').hidden=false;
+}
+async function syncSettings(){
+  updateClone();
+  if(!$('remember').checked)return;
+  let c;try{c=ghCtx()}catch(e){return}
+  const n=++syncN,branch=$('branch').value.trim();
+  try{
+    await gh(c.H,'GET',c.repo);
+    if(branch)await gh(c.H,'GET',`${c.repo}/git/ref/heads/${enc(branch)}`);
+  }catch(e){if(n===syncN)log('⚠ Hindi na-save sa export (hindi na-verify ang repo/branch): '+e.message,'er');return}
+  if(n!==syncN)return;
+  autoExport(branch||defBr[c.repo]||'');
+}
+['repo','branch'].forEach(id=>{$(id).addEventListener('change',syncSettings);$(id).addEventListener('input',()=>updateClone(false))});
+updateClone();
+
 // ---- Branch picker / gumawa ng branch ----
 const ghCtx=()=>{
   const token=$('token').value.replace(/[^\x21-\x7E]/g,''),repo=normR($('repo').value);
@@ -573,7 +607,7 @@ async function createBranch(H,repo,name,from){
 }
 function setBranch(name){
   $('branch').value=name;try{localStorage.setItem('ghu_branch',name)}catch(e){}
-  schedCheck();$('brs').hidden=true;
+  schedCheck();$('brs').hidden=true;syncSettings();
 }
 $('bBr').onclick=async()=>{
   try{
@@ -715,7 +749,7 @@ $('go').onclick=async()=>{
       if(r.committed)banner(`✔ Successfully na-commit at na-publish! ${r.n} file(s) sa ${repo} (${branch}) — commit ${r.sha}`,'ok');
       else banner('Walang pagbabago, kaya walang na-commit.','in');
       showOut(repo,branch);saveZip(repo,branch,r.sha);
-      log(`https://github.com/${repo}/tree/${branch}`);if($('remember').checked)autoExport();
+      log(`https://github.com/${repo}/tree/${branch}`);if($('remember').checked)autoExport(branch);
       curZip=null;queue=[];render();return;
     }
   }catch(e){
@@ -754,7 +788,7 @@ $('go').onclick=async()=>{
   log(`Tapos: ${ok} na-upload, ${fail} nabigo.`,fail?'er':'ok');
   if(fail){failStep();banner(`✖ Hindi kumpleto: ${ok} na-upload, ${fail} nabigo.`,'er')}
   else{step('up','ok');step('cm','ok');step('pb','ok');banner(`✔ Successfully na-commit at na-publish! ${ok} file(s) sa ${repo} (${branch})`,'ok');showOut(repo,branch);saveZip(repo,branch,'')}
-  if(ok){log(`https://github.com/${repo}/tree/${branch}`);if($('remember').checked)autoExport()}
+  if(ok){log(`https://github.com/${repo}/tree/${branch}`);if($('remember').checked)autoExport(branch)}
   if(!fail){curZip=null;queue=[];render()}
   $('go').disabled=!queue.length;
 };

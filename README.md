@@ -51,12 +51,15 @@ O i-type sa Chrome: github.com/settings/personal-access-tokens/new
 - I-check/uncheck BAGO piliin ang zip.
 
 ## Backup ng settings (lahat ng repo)
-- Iisang `gh-uploader-settings.txt` ang laman ng **lahat ng repo** mo: token, repo, branch, folder, at ang mga check (LF, sync, extract ZIP).
-- Pagkatapos ng successful upload, kapag **bagong repo** o may nagbago, nadadagdag/na-uupdate ito sa listahan at nagda-download ng bagong txt. Hindi nabubura ang ibang repo.
-- Export settings: sine-save ang current na repo kasama ng lahat ng nasa listahan.
-- Import settings: piliin ang txt, madadagdag/mau-update ang listahan sa phone, tapos lalabas ang **Pumili ng repo** — i-tap ang gagamitin para mapuno ang fields. Kung isa lang ang repo sa file, kusang ilalagay.
-- Hindi kayang palitan ng browser ang lumang file sa Downloads, kaya ang bago ay may kasamang lahat; burahin na lang ang luma. Compatible din ang lumang txt format.
+- Ang pangalan ng export file ay **`repo_branch.txt`** (hal. `Github_pusher_developer.txt`). Laman nito ang **lahat ng repo** mo: token, repo, branch, folder, expiration, at ang mga check (LF, sync, extract ZIP).
+- **Awtomatiko:** kapag pinalitan mo ang **repo** o **branch** (at naka-check ang Tandaan ang token), sine-check ng app kung existing ang repo/branch. Kung oo, idinadagdag sa listahan at nagda-download ng bagong txt. Kapag existing na, ina-update lang. Hindi nabubura ang ibang repo. Nag-e-export din pagkatapos ng successful upload.
+- Export settings: manual na export ng current na repo kasama ng lahat ng nasa listahan.
+- Import settings: piliin ang txt, madadagdag/mau-update ang listahan sa phone, tapos lalabas ang **Pumili ng repo** — i-tap ang gagamitin. Kung isa lang ang repo sa file, kusang ilalagay. Gumagana pa rin ang lumang txt format.
+- Hindi kayang palitan ng browser ang lumang file sa Downloads, kaya ang bago ay may kasamang lahat; burahin na lang ang luma.
 - Plain text ang file; gumamit ng fine-grained token (1 repo, may expiration).
+
+## Check repo (live)
+- Lumalabas ang **Check repo :** na may `git clone -b branch https://github.com/owner/repo.git` basta may nakalagay na repo. Kusa itong nag-a-update habang pinapalitan mo ang repo o branch. Kapag blangko ang branch, gagamitin ang default branch ng repo. I-tap ang **Copy** para makopya.
 
 ## Status, banner at Check repo
 - Habang nag-push, may 4 steps na may loading: **Uploading -> Committing -> Publishing -> Output**. Berdeng ✔ kapag tapos, pula ✖ kapag nagka-error.
