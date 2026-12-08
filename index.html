@@ -33,6 +33,15 @@ a.btn{display:block;text-align:center;text-decoration:none;color:#fff;background
 .it{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid var(--bd)}
 .it b{color:#f85149;padding:2px 10px;cursor:pointer;font-size:18px}
 button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
+.stp{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:14px;color:var(--mu)}
+.stp i{width:18px;height:18px;flex:none;text-align:center;font-style:normal;line-height:18px}
+.stp.run{color:var(--tx)}.stp.run i{border:2px solid var(--bd);border-top-color:var(--bl);border-radius:50%;animation:sp .8s linear infinite}
+.stp.ok i:before{content:"\2714"}.stp.er{color:#f85149}.stp.er i:before{content:"\2716"}.stp.sk i:before{content:"\2013"}
+@keyframes sp{to{transform:rotate(360deg)}}
+#banner{padding:12px;border-radius:8px;font-size:14px;margin-bottom:12px;word-break:break-word}
+#banner.ok{background:#12261e;border:1px solid #238636;color:#3fb950}
+#banner.er{background:#2d1517;border:1px solid #f85149;color:#f85149}
+#banner.in{background:#1c2128;border:1px solid var(--bd);color:var(--mu)}
 </style>
 </head>
 <body>
@@ -86,6 +95,18 @@ button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
   <input type="text" id="msg" value="Upload files via GitHub Uploader">
   <button id="go" disabled>Upload sa GitHub</button>
   <progress id="prog" value="0" max="1" hidden></progress>
+</div>
+
+<div id="banner" hidden></div>
+<div class="card" id="steps" hidden>
+  <div class="stp" id="s_up"><i></i><span>Uploading</span></div>
+  <div class="stp" id="s_cm"><i></i><span>Committing</span></div>
+  <div class="stp" id="s_pb"><i></i><span>Publishing</span></div>
+  <div class="stp" id="s_out"><i></i><span>Output</span></div>
+  <div id="outBox" hidden>
+    <label>Check repo :</label>
+    <div class="row"><input type="text" id="cloneCmd" readonly><button class="sec" id="bCopy" style="flex:none;width:auto;margin-top:0;padding:10px 16px">Copy</button></div>
+  </div>
 </div>
 
 <div class="card"><div id="log">Log dito...</div></div>
@@ -255,6 +276,20 @@ function b64(buf){
 }
 const enc=p=>p.split('/').map(encodeURIComponent).join('/');
 
+// ---- Status steps, banner, clone output ----
+const STEPS=['up','cm','pb','out'];
+const step=(k,s)=>{$('s_'+k).className='stp '+s};
+function resetSteps(){$('steps').hidden=false;STEPS.forEach(k=>step(k,''));$('banner').hidden=true;$('outBox').hidden=true}
+function failStep(){let hit=0;for(const k of STEPS)if($('s_'+k).classList.contains('run')){step(k,'er');hit=1}if(!hit)step('up','er')}
+function banner(t,c){const b=$('banner');b.textContent=t;b.className=c;b.hidden=false;b.scrollIntoView({behavior:'smooth',block:'nearest'})}
+function showOut(repo,branch){step('out','run');$('cloneCmd').value=`git clone -b ${branch} https://github.com/${repo}.git`;$('outBox').hidden=false;step('out','ok')}
+$('bCopy').onclick=async()=>{
+  const i=$('cloneCmd'),t=i.value;let ok=false;
+  try{await navigator.clipboard.writeText(t);ok=true}catch(e){}
+  if(!ok){try{i.focus();i.select();i.setSelectionRange(0,t.length);ok=document.execCommand('copy')}catch(e){}}
+  $('bCopy').textContent=ok?'Copied ✔':'Hindi nakopya';setTimeout(()=>{$('bCopy').textContent='Copy'},1800);
+};
+
 // ---- Git-style push: isang commit, skip ang walang pagbabago ----
 const te=new TextEncoder();
 async function blobSha(buf){
@@ -283,6 +318,7 @@ async function gh(H,method,path,body){
   }
 }
 async function gitPush({repo,branch,dir,msg,H}){
+  window._res={committed:false};
   const prefix=dir?dir+'/':'',lf=$('crlf').checked,mirror=$('mirror').checked,ref=`${repo}/git/ref/heads/${enc(branch)}`;
   let head;
   try{head=await gh(H,'GET',ref)}
@@ -310,21 +346,25 @@ async function gitPush({repo,branch,dir,msg,H}){
     for(const p in remote)if((!prefix||p.startsWith(prefix))&&!keep.has(p))dels.push(p);
     if(dels.length&&!confirm(`Buburahin sa repo ang ${dels.length} file(s) na wala sa napili.\n\n${dels.slice(0,8).join('\n')}${dels.length>8?'\n...':''}\n\nTuloy?`))throw new Error('Kinansela ang upload.');
   }
-  if(!entries.length&&!dels.length){log(`Walang pagbabago (${same} file(s) na pareho na sa repo). Walang commit.`,'ok');return true}
+  if(!entries.length&&!dels.length){log(`Walang pagbabago (${same} file(s) na pareho na sa repo). Walang commit.`,'ok');step('up','ok');step('cm','sk');step('pb','sk');return true}
   $('prog').max=entries.length+1;$('prog').value=0;
   let idx=0;
   const worker=async()=>{while(idx<entries.length){const e=entries[idx++];e.blob=(await gh(H,'POST',`${repo}/git/blobs`,{content:b64(e.data),encoding:'base64'})).sha;$('prog').value++;log((e.isNew?'+ ':'~ ')+e.path,'ok')}};
   const rs=await Promise.allSettled([worker(),worker(),worker()]);
   const bad=rs.find(x=>x.status==='rejected');if(bad)throw bad.reason;
+  step('up','ok');
   for(const p of dels)log('- '+p,'ok');
   const tree=entries.map(e=>({path:e.path,mode:e.mode,type:'blob',sha:e.blob})).concat(dels.map(p=>({path:p,mode:remote[p].mode,type:'blob',sha:null})));
   for(let a=0;;a++){
+    step('cm','run');step('pb','');
     const nt=await gh(H,'POST',`${repo}/git/trees`,{base_tree:base,tree});
-    if(nt.sha===base){log('Walang net na pagbabago. Walang commit.','ok');return true}
+    if(nt.sha===base){log('Walang net na pagbabago. Walang commit.','ok');step('cm','sk');step('pb','sk');return true}
     const c=await gh(H,'POST',`${repo}/git/commits`,{message:msg,tree:nt.sha,parents:[parent]});
+    step('cm','ok');step('pb','run');
     try{
       await gh(H,'PATCH',`${repo}/git/refs/heads/${enc(branch)}`,{sha:c.sha,force:false});
-      $('prog').value=$('prog').max;
+      $('prog').value=$('prog').max;step('pb','ok');
+      window._res={committed:true,sha:c.sha.slice(0,7),n:entries.length+dels.length};
       const nNew=entries.filter(e=>e.isNew).length;
       log(`✔ Commit ${c.sha.slice(0,7)}: ${nNew} bago, ${entries.length-nNew} binago, ${dels.length} binura, ${same} walang pagbabago.`,'ok');
       log(`https://github.com/${repo}/commit/${c.sha}`);
@@ -340,7 +380,7 @@ $('go').onclick=async()=>{
   const token=$('token').value.replace(/[^\x21-\x7E]/g,''),repo=$('repo').value.trim().replace(/^https?:\/\/github\.com\//,'').replace(/\.git$/,'').replace(/\/$/,'').split('/').slice(0,2).join('/'),
         branch0=$('branch').value.trim(),msg=$('msg').value.trim()||'Upload files';
   let dir=$('dir').value.trim().replace(/^\/+|\/+$/g,'');
-  if(!token||!repo.includes('/')){log('Ilagay ang token at repo (owner/repo).','er');return}
+  if(!token||!repo.includes('/')){log('Ilagay ang token at repo (owner/repo).','er');banner('✖ Ilagay ang token at repo (owner/repo).','er');return}
   try{
     if($('remember').checked){for(const k of ['token','repo','branch','dir'])localStorage.setItem('ghu_'+k,$(k).value.trim())}
     else{for(const k of ['token','repo','branch','dir'])localStorage.removeItem('ghu_'+k)}
@@ -353,17 +393,22 @@ $('go').onclick=async()=>{
       const rj=await rr.json().catch(()=>({}));
       if(!rr.ok)throw new Error(`${rr.status} ${rj.message||''}`);
       branch=rj.default_branch;log('Default branch ng repo: '+branch);
-    }catch(e){log('✖ Hindi makuha ang default branch — '+e.message,'er');return}
+    }catch(e){log('✖ Hindi makuha ang default branch — '+e.message,'er');banner('✖ Hindi makuha ang default branch: '+e.message,'er');return}
   }
   $('go').disabled=true;$('prog').hidden=false;$('prog').max=queue.length;$('prog').value=0;
+  resetSteps();step('up','run');
   try{
     if(await gitPush({repo,branch,dir,msg,H})){
+      const r=window._res||{};
+      if(r.committed)banner(`✔ Successfully na-commit at na-publish! ${r.n} file(s) sa ${repo} (${branch}) — commit ${r.sha}`,'ok');
+      else banner('Walang pagbabago, kaya walang na-commit.','in');
+      showOut(repo,branch);
       log(`https://github.com/${repo}/tree/${branch}`);if($('remember').checked)autoExport();
       queue=[];render();return;
     }
   }catch(e){
     if(e.fallback){log('Bagong repo na wala pang commit. File-by-file muna ang unang upload.')}
-    else{log('✖ '+e.message,'er');$('go').disabled=!queue.length;return}
+    else{log('✖ '+e.message,'er');failStep();banner('✖ Hindi na-publish: '+e.message,'er');$('go').disabled=!queue.length;return}
   }
   let ok=0,fail=0;
   for(const q of queue){
@@ -391,6 +436,8 @@ $('go').onclick=async()=>{
     $('prog').value++;
   }
   log(`Tapos: ${ok} na-upload, ${fail} nabigo.`,fail?'er':'ok');
+  if(fail){failStep();banner(`✖ Hindi kumpleto: ${ok} na-upload, ${fail} nabigo.`,'er')}
+  else{step('up','ok');step('cm','ok');step('pb','ok');banner(`✔ Successfully na-commit at na-publish! ${ok} file(s) sa ${repo} (${branch})`,'ok');showOut(repo,branch)}
   if(ok){log(`https://github.com/${repo}/tree/${branch}`);if($('remember').checked)autoExport()}
   if(!fail){queue=[];render()}
   $('go').disabled=!queue.length;

@@ -56,6 +56,11 @@ O i-type sa Chrome: github.com/settings/personal-access-tokens/new
 - Import settings: piliin ang txt para mapuno ulit ang fields (hal. pagkatapos mag-reinstall o mag-clear ng data).
 - Plain text ang file; gumamit ng fine-grained token (1 repo, may expiration).
 
+## Status, banner at Check repo
+- Habang nag-push, may 4 steps na may loading: **Uploading -> Committing -> Publishing -> Output**. Berdeng ✔ kapag tapos, pula ✖ kapag nagka-error.
+- May banner sa taas ng log: berde kapag successful na-commit at na-publish, pula kapag nabigo, abuhin kapag walang pagbabago.
+- Pagkatapos ng push, lalabas ang **Check repo :** na input na may `git clone -b branch https://github.com/owner/repo.git`. I-tap ang **Copy** para makopya.
+
 ## Mga error
 - 401: mali o expired ang token.
 - 404: mali ang repo/branch, o hindi napili ang repo sa token.
