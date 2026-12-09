@@ -45,6 +45,16 @@ O i-type sa Chrome: github.com/settings/personal-access-tokens/new
 3. Hintayin ang berdeng ✔ sa log (pula ✖ = may error, nakasulat ang dahilan).
 4. Buksan ang link sa dulo ng log para makita ang repo.
 
+## G. Burahin ang file sa repo (hindi na kailangan ng PC)
+1. Ilagay ang token, repo at branch (parehong settings sa taas).
+2. Tap "Burahin ang file sa repo". Lalabas ang listahan ng lahat ng file sa branch na iyon.
+3. I-type sa filter ang parte ng pangalan o folder (hal. `Dashboard/clo1a_reader`), saka i-check ang buburahin, o tap "Piliin lahat ng nakikita".
+4. Palitan ang Commit message kung gusto, tap "Burahin ang N napili", at i-confirm.
+5. Isang commit lang ito sa branch; mababawi pa sa Git history (git revert).
+- Kailangan ng token na may Contents: Read and write sa repo na iyon.
+- Ang buburahin ay file lang; kusang nawawala ang folder kapag wala nang laman.
+- Hanggang 300 row ang ipinapakita; gamitin ang filter kung marami.
+
 ## Tungkol sa ZIP
 - Naka-check ang "I-extract ang ZIP bago i-upload": binubuksan ang zip at ina-upload ang laman nito (may subfolders).
 - Naka-uncheck: ang .zip file mismo ang ina-upload sa repo.

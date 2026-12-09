@@ -46,6 +46,10 @@ button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
 .df{font:12px monospace;white-space:pre-wrap;word-break:break-all;max-height:300px;overflow:auto;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:6px;margin:4px 0}
 .df div.a{color:#3fb950}.df div.d{color:#f85149}.df div.c{color:var(--mu)}
 .mu{color:var(--mu);font-size:13px;padding:6px 0}
+button.dng{background:#da3633}
+.dl{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--bd);font-size:13px;word-break:break-all}
+.dl input{width:22px;height:22px;flex:none}
+#dellist{max-height:320px;overflow:auto;margin-top:8px}
 </style>
 </head>
 <body>
@@ -77,6 +81,7 @@ button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
     <div><label>Folder sa repo (optional)</label><input type="text" id="dir" placeholder="hal. src/"></div>
   </div>
   <button class="sec" id="bBr">Branches / gumawa ng bagong branch</button>
+  <button class="sec" id="bDel">Burahin ang file sa repo</button>
   <div class="chk"><input type="checkbox" id="remember" checked><span>Tandaan ang token sa phone na ito</span></div>
   <input type="file" id="impf" accept=".txt,text/plain" hidden>
   <div class="row">
@@ -98,6 +103,20 @@ button.clr{background:#6e7681;margin-top:6px;padding:8px;font-size:14px}
   <input type="text" id="newbr" placeholder="hal. feature/login">
   <button class="sec" id="bNewBr">Gumawa ng branch</button>
   <button class="clr" id="brclose">Isara</button>
+</div>
+
+<div class="card" id="dels" hidden>
+  <label>Burahin ang file sa repo (i-check ang buburahin)</label>
+  <input type="text" id="delq" placeholder="Hanapin / i-filter, hal. Dashboard/clo1a_reader">
+  <div class="row">
+    <button class="sec" id="delAll">Piliin lahat ng nakikita</button>
+    <button class="clr" id="delNone">Alisin ang pili</button>
+  </div>
+  <div id="dellist" class="mu">...</div>
+  <label>Commit message</label>
+  <input type="text" id="delmsg" value="Delete files via GitHub Uploader">
+  <button class="dng" id="delGo" disabled>Burahin ang napili</button>
+  <button class="clr" id="delclose">Isara</button>
 </div>
 
 <div class="card" id="outBox" hidden>
@@ -633,6 +652,64 @@ $('bNewBr').onclick=async()=>{
   }catch(e){log('✖ '+e.message,'er');banner('✖ Hindi nagawa ang branch: '+e.message,'er')}
   $('bNewBr').disabled=false;
 };
+
+// ---- Burahin ang file sa repo: listahan ng repo, check, isang commit ----
+let delFiles=[],delSel=new Set(),delCtx=null;
+const DEL_MAX=300; // ilang row lang ang ipinapakita para hindi bumagal ang phone
+function delVisible(){const q=$('delq').value.trim().toLowerCase();return q?delFiles.filter(f=>f.path.toLowerCase().includes(q)):delFiles}
+function delRender(){
+  const box=$('dellist'),vis=delVisible();box.textContent='';
+  if(!delFiles.length){box.textContent='Walang file sa branch na ito.';$('delGo').disabled=true;return}
+  for(const f of vis.slice(0,DEL_MAX)){
+    const l=document.createElement('label'),c=document.createElement('input'),t=document.createElement('span');
+    l.className='dl';l.style.margin='0';l.style.color='var(--tx)';c.type='checkbox';c.checked=delSel.has(f.path);t.textContent=f.path;
+    c.onchange=()=>{if(c.checked)delSel.add(f.path);else delSel.delete(f.path);delCount()};
+    l.append(c,t);box.append(l);
+  }
+  if(vis.length>DEL_MAX){const m=document.createElement('div');m.className='mu';m.textContent=`May ${vis.length-DEL_MAX} pa. Dagdagan ang filter para lumiit ang listahan.`;box.append(m)}
+  if(!vis.length)box.textContent='Walang tugma sa filter.';
+  delCount();
+}
+function delCount(){const n=delSel.size;$('delGo').disabled=!n;$('delGo').textContent=n?`Burahin ang ${n} napili`:'Burahin ang napili'}
+$('delq').oninput=delRender;
+$('delAll').onclick=()=>{for(const f of delVisible())delSel.add(f.path);delRender()};
+$('delNone').onclick=()=>{delSel.clear();delRender()};
+$('delclose').onclick=()=>{$('dels').hidden=true};
+$('bDel').onclick=safe(async()=>{
+  const {repo,H}=ghCtx();
+  const branch=$('branch').value.trim()||(await gh(H,'GET',repo)).default_branch;
+  const head=await gh(H,'GET',`${repo}/git/ref/heads/${enc(branch)}`);
+  const base=(await gh(H,'GET',`${repo}/git/commits/${head.object.sha}`)).tree.sha;
+  const rt=await gh(H,'GET',`${repo}/git/trees/${base}?recursive=1`);
+  if(rt.truncated)log('⚠ Napakalaki ng repo, hindi kumpleto ang listahan.','er');
+  delFiles=rt.tree.filter(t=>t.type==='blob').map(t=>({path:t.path,mode:t.mode})).sort((a,b)=>a.path.localeCompare(b.path));
+  delSel.clear();delCtx={repo,branch};$('delq').value='';
+  $('dels').hidden=false;delRender();$('dels').scrollIntoView({behavior:'smooth',block:'nearest'});
+  log(`Binasa ang ${delFiles.length} file(s) ng ${repo} @ ${branch} para sa pagbura.`);
+});
+$('delGo').onclick=safe(async()=>{
+  const paths=[...delSel];if(!paths.length||!delCtx)return;
+  const {repo,H}=ghCtx(),branch=delCtx.branch,msg=$('delmsg').value.trim()||'Delete files via GitHub Uploader';
+  if(repo!==delCtx.repo){banner('✖ Nagbago ang repo. Pindutin ulit ang "Burahin ang file sa repo".','er');return}
+  if(!confirm(`Buburahin sa ${repo} (${branch}) ang ${paths.length} file(s):\n\n${paths.slice(0,10).join('\n')}${paths.length>10?'\n...':''}\n\nIsang commit ito; mababawi pa sa Git history. Tuloy?`))return;
+  $('delGo').disabled=true;
+  try{
+    const ref=`${repo}/git/ref/heads/${enc(branch)}`,mode=Object.fromEntries(delFiles.map(f=>[f.path,f.mode]));
+    for(let a=0;;a++){
+      const parent=(await gh(H,'GET',ref)).object.sha,base=(await gh(H,'GET',`${repo}/git/commits/${parent}`)).tree.sha;
+      const nt=await gh(H,'POST',`${repo}/git/trees`,{base_tree:base,tree:paths.map(p=>({path:p,mode:mode[p]||'100644',type:'blob',sha:null}))});
+      if(nt.sha===base){log('Wala nang mabubura (wala na pala sa repo).','ok');break}
+      const c=await gh(H,'POST',`${repo}/git/commits`,{message:msg,tree:nt.sha,parents:[parent]});
+      try{await gh(H,'PATCH',`${repo}/git/refs/heads/${enc(branch)}`,{sha:c.sha,force:false})}
+      catch(e){if(e.status===422&&a<2)continue;throw e}
+      for(const p of paths)log('- '+p,'ok');
+      log(`✔ Commit ${c.sha.slice(0,7)}: ${paths.length} file(s) ang binura.`,'ok');log(`https://github.com/${repo}/commit/${c.sha}`);
+      banner(`✔ Binura ang ${paths.length} file(s) sa ${repo} @ ${branch} (commit ${c.sha.slice(0,7)})`,'ok');
+      break;
+    }
+    const gone=new Set(paths);delFiles=delFiles.filter(f=>!gone.has(f.path));delSel.clear();delRender();
+  }catch(e){log('✖ '+e.message,'er');banner('✖ Hindi nabura: '+e.message+(e.status===403||e.status===404?' (Contents: Read and write ba ang token sa repo na ito?)':''),'er');delCount()}
+});
 
 // ---- Pull Request ----
 async function showPR(repo,branch){
